@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "heapdump-analyzer"
+version = "0.1.0"
+description = "Analyze Java HPROF heap dumps and output performance metrics"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+heapdump-analyze = "analyze:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
