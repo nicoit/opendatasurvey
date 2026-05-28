@@ -1,6 +1,9 @@
 'use strict';
 
-var Promise = require('bluebird');
+// Sequential promise helper (replaces Bluebird's Promise.each)
+var promiseEach = function(arr, fn) {
+  return arr.reduce((chain, item) => chain.then(() => fn(item)), Promise.resolve());
+};
 
 var loaders = require('../loaders');
 var utils = require('./utils');
@@ -38,7 +41,7 @@ var loadRegistry = function(req, res) {
 var loadAllConfigs = function(req, res) {
   return req.app.get('models').Registry.findAll()
   .then(results => {
-    return Promise.each(results, result => {
+    return promiseEach(results, result => {
       return loaders.loadConfig(result.id, req.app.get('models'))
       .then(() => {
         console.log('config loaded for ' + result.id);
@@ -55,7 +58,7 @@ var loadAllConfigs = function(req, res) {
 var loadAllPlaces = function(req, res) {
   return req.app.get('models').Site.findAll()
   .then(results => {
-    return Promise.each(results, result => {
+    return promiseEach(results, result => {
       var options = {
         mapper: utils.placeMapper,
         Model: req.app.get('models').Place,
@@ -80,7 +83,7 @@ var loadAllPlaces = function(req, res) {
 var loadAllDatasets = function(req, res) {
   return req.app.get('models').Site.findAll()
   .then(results => {
-    return Promise.each(results, result => {
+    return promiseEach(results, result => {
       var options = {
         mapper: utils.datasetMapper,
         Model: req.app.get('models').Dataset,
@@ -105,7 +108,7 @@ var loadAllDatasets = function(req, res) {
 var loadAllQuestionSets = function(req, res) {
   return req.app.get('models').Site.findAll()
   .then(results => {
-    return Promise.each(results, result => {
+    return promiseEach(results, result => {
       return loaders.loadQuestionSets(result.id, req.app.get('models'))
         .then(() => {
           // console.log('questionsets loaded for site: ' + result.id);

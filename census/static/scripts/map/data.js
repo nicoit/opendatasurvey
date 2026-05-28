@@ -1,142 +1,118 @@
-define(['jquery', 'pubsub'], function($, pubsub) {
-  var topics = {
-    meta: 'data.meta',
-    summary: 'data.summary',
-    places: 'data.places',
-    datasets: 'data.datasets',
-    entries: 'data.entries',
-    geo: 'data.geo',
-    init_entries: 'init_entries',
-    init_places: 'init_places'
+var $ = require('jquery');
+var _ = require('lodash');
+var pubsub = require('pubsub-js');
+
+var topics = {
+  meta: 'data.meta',
+  summary: 'data.summary',
+  places: 'data.places',
+  datasets: 'data.datasets',
+  entries: 'data.entries',
+  geo: 'data.geo',
+  init_entries: 'init_entries',
+  init_places: 'init_places'
+};
+var api = {
+  summary: window.siteUrl + '/api/summary.json',
+  places: window.siteUrl + '/api/places.json',
+  datasets: window.siteUrl + '/api/datasets.json',
+  entries: window.siteUrl + '/api/entries.json',
+  geo: window.siteUrl + '/scripts/map/data/geo.json'
+};
+
+pubsub.subscribe(topics.init_entries, getPlaceData);
+pubsub.subscribe(topics.init_places, getGeoData);
+
+function getMetaData() {
+  var data = {
+    currentYear: window.currentYear,
+    previousYear: window.previousYear,
+    years: window.years
   };
-  var api = {
-    summary: 'SITEURL/api/summary.json'.replace('SITEURL', siteUrl),
-    places: 'SITEURL/api/places.json'.replace('SITEURL', siteUrl),
-    datasets: 'SITEURL/api/datasets.json'.replace('SITEURL', siteUrl),
-    entries: 'SITEURL/api/entries.json'.replace('SITEURL', siteUrl),
-    geo: 'SITEURL/scripts/map/data/geo.json'.replace('SITEURL', siteUrl)
-  };
+  pubsub.publish(topics.meta, data);
+}
 
-  pubsub.subscribe(topics.init_entries, getPlaceData);
-  pubsub.subscribe(topics.init_places, getGeoData);
+function getSummaryData() {
+  $.get(api.summary)
+  .done(function(data) {
+    pubsub.publish(topics.summary, data);
+  });
+}
 
-  /**
-   * Gets meta data and publishes topic when ready
-   */
-  function getMetaData() {
-    var data = {
-      currentYear: currentYear,
-      previousYear: previousYear,
-      years: years
-    };
-    pubsub.publish(topics.meta, data);
-  }
+function getPlaceData(topic, entry_data) {
+  var prev_score_lookup = 'score_' + window.previousYear;
 
-  /**
-   * Gets summary data and publishes topic when ready
-   */
-  function getSummaryData() {
-    $.get(api.summary)
-    .done(function(data) {
-      pubsub.publish(topics.summary, data);
-    });
-  }
-
-  /**
-   * Gets place data and passes to `callback` for further processing
-   */
-  function getPlaceData(topic, entry_data) {
-
-    var prev_score_lookup = 'score_' + previousYear;
-
-    function setPlaceImprovement(place) {
-      var previous,
-          current;
-
-      if (place.score === null && place[prev_score_lookup] === null) {
-        return null;
-      } else if (place[prev_score_lookup] === null && place.score) {
-        return '100';
-      } else {
-        previous = parseInt(place[prev_score_lookup], 10);
-        current = parseInt(place.score, 10);
-        return ((current - previous)/previous)*100;
-      }
+  function setPlaceImprovement(place) {
+    var previous, current;
+    if (place.score === null && place[prev_score_lookup] === null) {
+      return null;
+    } else if (place[prev_score_lookup] === null && place.score) {
+      return '100';
+    } else {
+      previous = parseInt(place[prev_score_lookup], 10);
+      current = parseInt(place.score, 10);
+      return ((current - previous)/previous)*100;
     }
-
-    function setPlaceImprovementScaled(place) {
-      var previous,
-          current;
-
-      if (place.score === null && place[prev_score_lookup] === null) {
-        return null;
-      } else if (place[prev_score_lookup] === null && place.score) {
-        return '100';
-      } else {
-        previous = parseInt(place[prev_score_lookup], 10);
-        current = parseInt(place.score, 10);
-        return ((((current - previous)/previous)*100) + 100)/2;
-      }
-    }
-
-    $.get(api.places)
-    .done(function(data) {
-      d = {};
-      _.each(data, function(value) {
-        value.improvement = setPlaceImprovement(value);
-        value.improvement_scaled = setPlaceImprovementScaled(value);
-      });
-      d.entries = entry_data;
-      d.places = data;
-      pubsub.publish(topics.init_places, d);
-    });
   }
 
-  /**
-   * Gets geo data from the available places and publishes topic when ready
-   */
-  function getGeoData(topic, _data) {
+  function setPlaceImprovementScaled(place) {
+    var previous, current;
+    if (place.score === null && place[prev_score_lookup] === null) {
+      return null;
+    } else if (place[prev_score_lookup] === null && place.score) {
+      return '100';
+    } else {
+      previous = parseInt(place[prev_score_lookup], 10);
+      current = parseInt(place.score, 10);
+      return ((((current - previous)/previous)*100) + 100)/2;
+    }
+  }
+
+  $.get(api.places)
+  .done(function(data) {
     var d = {};
-    $.get(api.geo)
-    .done(function(data) {
-      d.places = _data.places;
-      d.entries = _data.entries;
-      d.geo = data;
-      pubsub.publish(topics.places, d);
+    _.each(data, function(value) {
+      value.improvement = setPlaceImprovement(value);
+      value.improvement_scaled = setPlaceImprovementScaled(value);
     });
-  }
+    d.entries = entry_data;
+    d.places = data;
+    pubsub.publish(topics.init_places, d);
+  });
+}
 
-  /**
-   * Gets dataset data and publishes topic when ready
-   */
-  function getDatasetData() {
-    $.get(api.datasets)
-    .done(function(data) {
-      pubsub.publish(topics.datasets, data);
-    });
-  }
+function getGeoData(topic, _data) {
+  var d = {};
+  $.get(api.geo)
+  .done(function(data) {
+    d.places = _data.places;
+    d.entries = _data.entries;
+    d.geo = data;
+    pubsub.publish(topics.places, d);
+  });
+}
 
-  /**
-   * Gets entry data and publishes topic when ready
-   */
-  function getEntryData() {
-    $.get(api.entries)
-    .done(function(data) {
-      pubsub.publish(topics.init_entries, data);
-    });
-  }
+function getDatasetData() {
+  $.get(api.datasets)
+  .done(function(data) {
+    pubsub.publish(topics.datasets, data);
+  });
+}
 
-  /**
-   * Bootstraps the data required for the visualisation
-   */
-  function initData() {
-    getMetaData();
-    getDatasetData();
-    getEntryData();
-  }
+function getEntryData() {
+  $.get(api.entries)
+  .done(function(data) {
+    pubsub.publish(topics.init_entries, data);
+  });
+}
 
-  return {
-    init: initData,
-    topics: topics
-  };
-});
+function initData() {
+  getMetaData();
+  getDatasetData();
+  getEntryData();
+}
+
+module.exports = {
+  init: initData,
+  topics: topics
+};

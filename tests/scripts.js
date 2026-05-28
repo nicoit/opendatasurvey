@@ -59,7 +59,7 @@ describe('check-comments', function() {
         .with.length(1);
       expect(grouped).to.have.property('a4344cdf-c389-49c0-b263-8a668f20ef48')
         .with.length(2);
-      expect(grouped).not.to.have.property(null);
+      expect(grouped).not.to.have.property('null');
       expect(_.size(grouped)).to.equal(2);
     });
   });

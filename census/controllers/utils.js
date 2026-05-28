@@ -3,8 +3,10 @@
 const _ = require('lodash');
 const FIELD_SPLITTER = /[\s,]+/;
 const ANONYMOUS_USER_ID = process.env.ANONYMOUS_USER_ID ||  '0e7c393e-71dd-4368-93a9-fcfff59f9fff';
-const marked = require('marked');
-const Promise = require('bluebird');
+const {marked: markedParser} = require('marked');
+const marked = function(str) {
+  return markedParser(str || '');
+};
 const config = require('../config');
 const url = require('url');
 const querystring = require('querystring');
@@ -156,20 +158,19 @@ var validateData = function(req, mappedErrors) {
   validateQuestion(req, 'exists');
 
   // place and dataset must exist
-  return Promise.join(
+  return Promise.all([
     req.app.get('models').Place.findAll({attributes: ['id']}),
-    req.app.get('models').Dataset.findAll({attributes: ['id']}),
-    function(places, datasets) {
-      let placeIds = _.map(places, p => p.id);
-      req.checkBody('place', 'You must select a valid Place').isIn(placeIds);
+    req.app.get('models').Dataset.findAll({attributes: ['id']})
+  ]).then(function([places, datasets]) {
+    let placeIds = _.map(places, p => p.id);
+    req.checkBody('place', 'You must select a valid Place').isIn(placeIds);
 
-      let datasetIds = _.map(datasets, p => p.id);
-      req.checkBody('dataset', 'You must select a valid Dataset')
-      .isIn(datasetIds);
+    let datasetIds = _.map(datasets, p => p.id);
+    req.checkBody('dataset', 'You must select a valid Dataset')
+    .isIn(datasetIds);
 
-      return req.validationErrors(mapped);
-    }
-  );
+    return req.validationErrors(mapped);
+  });
 };
 
 var splitFields = function(data) {
@@ -259,14 +260,14 @@ var getCurrentState = function(data, match, year) {
       place: match.place,
       dataset: match.dataset
     });
-    pending = _.any(data.pending, {
+    pending = _.some(data.pending, {
       isCurrent: false,
       year: year,
       place: match.place,
       dataset: match.dataset
     });
     if (matches.length) {
-      match = _.first(matches);
+      match = _.head(matches);
     }
   }
   return {
@@ -309,7 +310,7 @@ let buildDiscussionUrl = function(submissionDiscussionURL,
   let parsedURL = url.parse(submissionDiscussionURL);
   // URL is a discourse link
   if (parsedURL.hostname === config.get('submission_discourse_hostname', '')) {
-    let splitPathName = _.trimLeft(parsedURL.pathname, '/').split('/');
+    let splitPathName = _.trimStart(parsedURL.pathname, '/').split('/');
     // URL is a category link
     if (splitPathName[0] === 'c') {
       // Create a new topic link
@@ -321,7 +322,7 @@ let buildDiscussionUrl = function(submissionDiscussionURL,
         title: util.format(gettext('Entry for %s / %s'), dataset, place),
         body: util.format(gettext('This is a discussion about the submission for [%s / %s](%s).'),
                           dataset, place, pageUrl),
-        category: _.rest(splitPathName).join('/').replace(/-/g, ' ')
+        category: _.tail(splitPathName).join('/').replace(/-/g, ' ')
       });
       submissionDiscussionURL = url.format(newTopicURL);
     }

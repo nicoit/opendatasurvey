@@ -57,31 +57,26 @@ module.exports = function(sequelize, DataTypes) {
       {
         fields: ['site']
       }
-    ],
-    instanceMethods: {
-      translated: mixins.translated,
-      score: function(entries, questions) {
-        let entriesForPlace = _.filter(entries, {place: this.id});
-        let scoreableQuestions = _.filter(questions, q => q.isScored());
-        return _.sum(
-          _.map(entriesForPlace, entry => {
-            return entry.scoreForQuestions(scoreableQuestions);
-          })
-        );
-      }
-    },
-    classMethods: {
-      /* Calculate the max score possible for all unique places used by a given list
-         of entries.*/
-      maxScore: function(entries, questionMaxScore) {
-        // number of unique places across the passed entries.
-        var count = _.size(_.uniq(_.map(entries, entry => entry.place)));
-        // max score possible across all unique places
-        var score = count * questionMaxScore;
-        return score;
-      }
-    }
+    ]
   });
+
+  Place.prototype.translated = mixins.translated;
+
+  Place.prototype.score = function(entries, questions) {
+    let entriesForPlace = _.filter(entries, {place: this.id});
+    let scoreableQuestions = _.filter(questions, q => q.isScored());
+    return _.sum(
+      _.map(entriesForPlace, entry => {
+        return entry.scoreForQuestions(scoreableQuestions);
+      })
+    );
+  };
+
+  Place.maxScore = function(entries, questionMaxScore) {
+    var count = _.size(_.uniq(_.map(entries, entry => entry.place)));
+    var score = count * questionMaxScore;
+    return score;
+  };
 
   return Place;
 };

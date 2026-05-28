@@ -2,14 +2,19 @@ var _ = require('lodash');
 var config = require('../census/config');
 var models = require('../census/models');
 var email = require('./email');
-var Promise = require('bluebird');
 
-var disqus = new (require('disqus-node'))({
-  'api_secret': config.get('disqus:api_secret'),
-  'access_token': config.get('disqus:api_key'),
-  logLevel: 'info',
-  https: true
-});
+var disqus;
+function getDisqus() {
+  if (!disqus) {
+    disqus = new (require('disqus-node'))({
+      'api_secret': config.get('disqus:api_secret'),
+      'access_token': config.get('disqus:api_key'),
+      logLevel: 'info',
+      https: true
+    });
+  }
+  return disqus;
+}
 
 var URL_REGEXP = RegExp('https?://[^/]+/submission/([0-9a-fA-F-]+)');
 
@@ -19,7 +24,6 @@ var getSubmissionID = function(url) {
 };
 
 var groupPosts = function(posts) {
-  // return a mapping between submission ids and lists of posts
   var submissions = _.groupBy(posts , function(post) {
     var url = post.thread.link;
     var id = getSubmissionID(url);
@@ -28,14 +32,12 @@ var groupPosts = function(posts) {
     }
     return id;
   });
-  delete submissions[null]; // remove submissions with invalid urls
+  delete submissions[null];
   return submissions;
 };
 
 var fetchPosts = function(sinceDate) {
-  // Get related Disqus threads
-  // api: https://disqus.com/api/docs/threads/listPosts/
-  return disqus.posts.list({
+  return getDisqus().posts.list({
     forum: config.get('disqus_shortname'),
     related: 'thread',
     since: sinceDate.toISOString(),
@@ -67,6 +69,7 @@ var maybeSendNewCommentNotification = function(entry, comment) {
 };
 
 var checkComments = function() {
+  var {Op} = require('sequelize');
   models.NotificationLog.findOne({
     where: {type: 'comments'},
     order: [['lastAt', 'DESC']]
@@ -81,35 +84,33 @@ var checkComments = function() {
     fetchPosts(notification.lastAt).then(function(posts) {
       var groupedPosts = groupPosts(posts);
       var submissionIDs = _.keys(groupedPosts);
-      var sentStatuses = [];
 
       console.log((submissionIDs.length || 'No') +
         ' submissions with new comments');
 
       models.Entry.findAll({
-        where: {id: {$in: submissionIDs}},
+        where: {id: {[Op.in]: submissionIDs}},
         include: [{model: models.User, as: 'Submitter'}]
       }).then(function(entries) {
-          Promise.each(entries, function(entry) {
-            sentStatuses.push(maybeSendNewCommentNotification(entry,
-              groupedPosts[entry.id][0]));
-          }).then(function() {
-            Promise.all(sentStatuses).then(function(sent) {
-              if (_.any(sent)) {
-                models.NotificationLog.create({
-                  type: 'comments', lastAt: newLastAt
-                }).then(function(newNotification) {
-                  console.log('Added a new notification log comment entry: ' +
-                    newLastAt.toISOString());
-                  // this makes the script exit instantly
-                  models.sequelize.close();
-                });
-              } else {
-                models.sequelize.close();
-              }
-            });
+        return entries.reduce(function(promise, entry) {
+          return promise.then(function() {
+            return maybeSendNewCommentNotification(entry,
+              groupedPosts[entry.id][0]);
           });
-        });
+        }, Promise.resolve());
+      }).then(function() {
+        if (submissionIDs.length > 0) {
+          models.NotificationLog.create({
+            type: 'comments', lastAt: newLastAt
+          }).then(function(newNotification) {
+            console.log('Added a new notification log comment entry: ' +
+              newLastAt.toISOString());
+            models.sequelize.close();
+          });
+        } else {
+          models.sequelize.close();
+        }
+      });
     });
   });
 };
@@ -117,7 +118,6 @@ var checkComments = function() {
 if (require.main === module) {
   checkComments();
 } else {
-  // for tests
   module.exports = {
     getSubmissionID: getSubmissionID,
     groupPosts: groupPosts

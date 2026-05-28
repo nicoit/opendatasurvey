@@ -58,8 +58,7 @@ module.exports = function(sequelize, DataTypes) {
       type: DataTypes.INTEGER,
       allowNull: false,
       defaultValue: 100,
-      comment: 'The order for this question relative to others. ' +
-        'Used for submission form.'
+      comment: 'The order for this question relative to others. Used for submission form.'
     },
     icon: {
       type: DataTypes.STRING,
@@ -87,66 +86,54 @@ module.exports = function(sequelize, DataTypes) {
       {
         fields: ['site']
       }
-    ],
-    instanceMethods: {
-      translated: mixins.translated,
-      scoreForAnswer: function(answer) {
-        /* Return the score for the provided answer. Either the full score or 0. */
-
-        let returnScore = (this.pass(answer)) ? this.score : 0;
-        return returnScore;
-      },
-      pass: function(answer) {
-        /*
-          Determine whether the provided answer passes the question. Ways of
-          passing are defined in the score config object and include:
-
-          `passValue`: a single value or array or values that the answer be
-                       equal to.
-          `passAnyOption`: if true, the answer must include at least one
-                           option found in the question.config.options array.
-         */
-        if (_.has(this.config, 'score.passValue')) {
-          let expected = _.get(this.config, 'score.passValue');
-          if (!_.isArray(expected)) expected = [expected];
-          return _.includes(expected, answer);
-        } else if (_.has(this.config, 'score.passAnyOption') &&
-                   _.has(this.config, 'options')) {
-          let expected = this.config.options;
-          if (!_.isArray(expected)) expected = [expected];
-          if (!_.isArray(answer)) answer = [answer];
-          return _.any(answer, o => {
-            return _.includes(expected, o);
-          });
-        }
-        // The config doesn't provide a way of passing, answer can't pass.
-        return false;
-      },
-      isScored: function() {
-        /* Return a boolean to determine whether the question contributes to scoring.*/
-        return this.score > 0;
-      },
-      renderedQuestionText: function(dataset) {
-        /* Return transformed question text in the presence of a context object. */
-        const context = {
-          datasetContext: {
-            updateEvery: dataset.updateevery
-          }
-        };
-        let renderedString = nunjucks.renderString(this.question, context);
-        return renderedString;
-      }
-    },
-    classMethods: {
-      associate: function(models) {
-        Question.belongsTo(models.QuestionSet, {foreignKey: 'questionsetid', onUpdate: 'CASCADE', onDelete: 'CASCADE'});
-      },
-      /* Calculate the max score possible for a given list of questions */
-      maxScore: function(questions) {
-        return _.sum(_.map(questions, question => question.score));
-      }
-    }
+    ]
   });
+
+  Question.prototype.translated = mixins.translated;
+
+  Question.prototype.scoreForAnswer = function(answer) {
+    let returnScore = (this.pass(answer)) ? this.score : 0;
+    return returnScore;
+  };
+
+  Question.prototype.pass = function(answer) {
+    if (_.has(this.config, 'score.passValue')) {
+      let expected = _.get(this.config, 'score.passValue');
+      if (!_.isArray(expected)) expected = [expected];
+      return _.includes(expected, answer);
+    } else if (_.has(this.config, 'score.passAnyOption') &&
+               _.has(this.config, 'options')) {
+      let expected = this.config.options;
+      if (!_.isArray(expected)) expected = [expected];
+      if (!_.isArray(answer)) answer = [answer];
+      return _.some(answer, o => {
+        return _.includes(expected, o);
+      });
+    }
+    return false;
+  };
+
+  Question.prototype.isScored = function() {
+    return this.score > 0;
+  };
+
+  Question.prototype.renderedQuestionText = function(dataset) {
+    const context = {
+      datasetContext: {
+        updateEvery: dataset.updateevery
+      }
+    };
+    let renderedString = nunjucks.renderString(this.question, context);
+    return renderedString;
+  };
+
+  Question.associate = function(models) {
+    Question.belongsTo(models.QuestionSet, {foreignKey: 'questionsetid', onUpdate: 'CASCADE', onDelete: 'CASCADE'});
+  };
+
+  Question.maxScore = function(questions) {
+    return _.sum(_.map(questions, question => question.score));
+  };
 
   return Question;
 };

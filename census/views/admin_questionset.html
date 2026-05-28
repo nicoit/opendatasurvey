@@ -1,0 +1,625 @@
+{% extends 'base.html' %}
+
+{% block title %}
+{{ gettext('QuestionSet Schema Editor') }}
+{% endblock %}
+
+{% block content %}
+<div class="container" id="qs-editor-app">
+  <h1>{{ gettext('QuestionSet Schema Editor') }}</h1>
+  <p class="text-muted">Configurá la visibilidad, orden y dependencias de las preguntas en el formulario de envío.</p>
+
+  <div class="row" style="margin-bottom:20px;">
+    <div class="col-md-6">
+      <label>QuestionSet:</label>
+      <select id="qs-selector" class="form-control">
+        {% for qs in questionSets %}
+        <option value="{{ qs.id }}" data-schema='{{ qs.qsSchema | dump | safe }}'>
+          {{ qs.id | truncate(20) }} ({{ qs.datasets }})
+        </option>
+        {% endfor %}
+        <option value="__new__">+ Crear nuevo schema</option>
+      </select>
+    </div>
+    <div class="col-md-6" style="padding-top:24px;">
+      <button class="btn btn-default" id="btn-import-json"><i class="fa fa-upload"></i> Importar JSON</button>
+      <button class="btn btn-default" id="btn-export-json"><i class="fa fa-download"></i> Exportar JSON</button>
+      <button class="btn btn-primary" id="btn-save"><i class="fa fa-save"></i> Guardar en DB</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-md-8">
+      <div class="panel panel-default">
+        <div class="panel-heading">
+          <strong>Preguntas del schema</strong>
+          <button class="btn btn-success btn-xs pull-right" id="btn-add-question"><i class="fa fa-plus"></i> Agregar</button>
+        </div>
+        <div class="panel-body" id="questions-list" style="padding:0;">
+          <table class="table table-hover table-condensed" style="margin:0;">
+            <thead>
+              <tr>
+                <th style="width:40px;">#</th>
+                <th>ID</th>
+                <th style="width:60px;">Pos</th>
+                <th style="width:50px;">Vis</th>
+                <th style="width:50px;">Hab</th>
+                <th style="width:50px;">Req</th>
+                <th>Depende de</th>
+                <th style="width:100px;"></th>
+              </tr>
+            </thead>
+            <tbody id="schema-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="panel panel-info" id="edit-panel" style="display:none;">
+        <div class="panel-heading"><strong>Editar pregunta</strong></div>
+        <div class="panel-body">
+          <form id="edit-form">
+            <div class="form-group">
+              <label>ID de la pregunta</label>
+              <select class="form-control" id="edit-id">
+                <option value="">— Seleccionar —</option>
+              </select>
+              <input type="text" class="form-control" id="edit-id-custom" placeholder="ID personalizado (si no está en la lista)" style="margin-top:4px; display:none;">
+              <label style="font-size:11px; margin-top:4px;"><input type="checkbox" id="edit-id-custom-toggle"> Ingresar ID manualmente</label>
+            </div>
+            <div class="form-group">
+              <label>Posición</label>
+              <input type="number" class="form-control" id="edit-position" step="0.1" min="0">
+            </div>
+            <fieldset>
+              <legend style="font-size:14px;">Propiedades por defecto</legend>
+              <div class="checkbox"><label><input type="checkbox" id="edit-visible"> Visible</label></div>
+              <div class="checkbox"><label><input type="checkbox" id="edit-enabled"> Habilitada</label></div>
+              <div class="checkbox"><label><input type="checkbox" id="edit-required"> Obligatoria</label></div>
+            </fieldset>
+            <fieldset>
+              <legend style="font-size:14px;">Dependencias (ifProvider)</legend>
+              <div id="deps-list"></div>
+              <button type="button" class="btn btn-default btn-xs" id="btn-add-dep"><i class="fa fa-plus"></i> Agregar dependencia</button>
+            </fieldset>
+            <hr>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-question">Aplicar</button>
+            <button type="button" class="btn btn-default btn-sm" id="btn-cancel-edit">Cancelar</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="panel panel-default">
+        <div class="panel-heading"><strong>Vista previa del flujo</strong></div>
+        <div class="panel-body" id="flow-preview" style="font-size:12px; max-height:400px; overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:10px;">
+    <div class="col-md-12">
+      <div id="validation-warnings" class="alert alert-warning" style="display:none;"></div>
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:10px;">
+    <div class="col-md-12">
+      <div class="panel panel-default">
+        <div class="panel-heading">
+          <strong>JSON resultante</strong>
+          <button class="btn btn-default btn-xs pull-right" id="btn-copy-json"><i class="fa fa-copy"></i> Copiar</button>
+        </div>
+        <pre id="json-output" style="max-height:300px; overflow-y:auto; font-size:11px;"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<textarea id="import-textarea" style="display:none;"></textarea>
+
+<style>
+#schema-tbody tr { cursor: pointer; }
+#schema-tbody tr.active { background: #d9edf7; }
+#schema-tbody tr:hover { background: #f5f5f5; }
+#schema-tbody tr.active:hover { background: #d9edf7; }
+.dep-row { border: 1px solid #ddd; padding: 8px; margin-bottom: 8px; border-radius: 4px; background: #f9f9f9; }
+.dep-row .btn-remove-dep { float: right; }
+#flow-preview .flow-item { padding: 3px 0; border-bottom: 1px solid #eee; }
+#flow-preview .flow-item.root { font-weight: bold; }
+#flow-preview .flow-item.dependent { padding-left: 20px; color: #666; }
+#flow-preview .flow-arrow { color: #999; font-size: 10px; }
+</style>
+
+<script>
+var availableQuestions = {{ questionIds | dump | safe }};
+</script>
+
+<script>
+(function() {
+  var schema = [];
+  var editingIndex = -1;
+
+  function init() {
+    var selector = document.getElementById('qs-selector');
+    var firstOption = selector.options[0];
+    if (firstOption && firstOption.value !== '__new__') {
+      schema = JSON.parse(firstOption.getAttribute('data-schema') || '[]');
+    }
+    populateIdSelect();
+    renderTable();
+    renderFlowPreview();
+    renderJSON();
+
+    selector.addEventListener('change', function() {
+      if (this.value === '__new__') {
+        schema = [];
+      } else {
+        var opt = this.options[this.selectedIndex];
+        schema = JSON.parse(opt.getAttribute('data-schema') || '[]');
+      }
+      editingIndex = -1;
+      document.getElementById('edit-panel').style.display = 'none';
+      populateIdSelect();
+      renderTable();
+      renderFlowPreview();
+      renderJSON();
+    });
+
+    document.getElementById('edit-id-custom-toggle').addEventListener('change', function() {
+      document.getElementById('edit-id').style.display = this.checked ? 'none' : '';
+      document.getElementById('edit-id-custom').style.display = this.checked ? '' : 'none';
+    });
+
+    document.getElementById('btn-add-question').addEventListener('click', addQuestion);
+    document.getElementById('btn-save-question').addEventListener('click', saveQuestion);
+    document.getElementById('btn-cancel-edit').addEventListener('click', cancelEdit);
+    document.getElementById('btn-add-dep').addEventListener('click', addDependency);
+    document.getElementById('btn-export-json').addEventListener('click', exportJSON);
+    document.getElementById('btn-import-json').addEventListener('click', importJSON);
+    document.getElementById('btn-copy-json').addEventListener('click', copyJSON);
+    document.getElementById('btn-save').addEventListener('click', saveToDb);
+  }
+
+  function populateIdSelect() {
+    var sel = document.getElementById('edit-id');
+    var currentQsId = document.getElementById('qs-selector').value;
+    sel.innerHTML = '<option value="">— Seleccionar —</option>';
+    availableQuestions.forEach(function(q) {
+      if (!q.id) return;
+      if (!currentQsId || currentQsId === '__new__' || q.questionsetid === currentQsId) {
+        var opt = document.createElement('option');
+        opt.value = q.id;
+        opt.textContent = q.id + ' — ' + q.label;
+        sel.appendChild(opt);
+      }
+    });
+  }
+
+  function renderTable() {
+    var tbody = document.getElementById('schema-tbody');
+    tbody.innerHTML = '';
+    schema.forEach(function(q, i) {
+      var tr = document.createElement('tr');
+      if (i === editingIndex) tr.className = 'active';
+      var deps = q.ifProvider.map(function(d) {
+        return d.providerId + '=' + (d.value || '!empty');
+      }).join(', ') || '—';
+
+      tr.innerHTML =
+        '<td>' + (i + 1) + '</td>' +
+        '<td><code>' + esc(q.id) + '</code></td>' +
+        '<td>' + q.position + '</td>' +
+        '<td>' + boolIcon(q.defaultProperties.visible) + '</td>' +
+        '<td>' + boolIcon(q.defaultProperties.enabled) + '</td>' +
+        '<td>' + boolIcon(q.defaultProperties.required) + '</td>' +
+        '<td><small>' + esc(deps) + '</small></td>' +
+        '<td>' +
+          '<button class="btn btn-default btn-xs btn-edit" data-idx="' + i + '"><i class="fa fa-pencil"></i></button> ' +
+          '<button class="btn btn-default btn-xs btn-up" data-idx="' + i + '"><i class="fa fa-arrow-up"></i></button> ' +
+          '<button class="btn btn-default btn-xs btn-down" data-idx="' + i + '"><i class="fa fa-arrow-down"></i></button> ' +
+          '<button class="btn btn-danger btn-xs btn-del" data-idx="' + i + '"><i class="fa fa-trash"></i></button>' +
+        '</td>';
+      tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll('.btn-edit').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        editQuestion(parseInt(this.getAttribute('data-idx')));
+      });
+    });
+    tbody.querySelectorAll('.btn-del').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var idx = parseInt(this.getAttribute('data-idx'));
+        if (confirm('¿Eliminar "' + schema[idx].id + '"?')) {
+          schema.splice(idx, 1);
+          if (editingIndex === idx) { editingIndex = -1; document.getElementById('edit-panel').style.display = 'none'; }
+          renderTable(); renderFlowPreview(); renderJSON();
+        }
+      });
+    });
+    tbody.querySelectorAll('.btn-up').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var idx = parseInt(this.getAttribute('data-idx'));
+        if (idx > 0) {
+          var tmp = schema[idx]; schema[idx] = schema[idx-1]; schema[idx-1] = tmp;
+          if (editingIndex === idx) editingIndex--;
+          else if (editingIndex === idx-1) editingIndex++;
+          renderTable(); renderFlowPreview(); renderJSON();
+        }
+      });
+    });
+    tbody.querySelectorAll('.btn-down').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var idx = parseInt(this.getAttribute('data-idx'));
+        if (idx < schema.length - 1) {
+          var tmp = schema[idx]; schema[idx] = schema[idx+1]; schema[idx+1] = tmp;
+          if (editingIndex === idx) editingIndex++;
+          else if (editingIndex === idx+1) editingIndex--;
+          renderTable(); renderFlowPreview(); renderJSON();
+        }
+      });
+    });
+  }
+
+  function renderFlowPreview() {
+    var container = document.getElementById('flow-preview');
+    var html = '';
+    var roots = schema.filter(function(q) { return q.ifProvider.length === 0; });
+    var dependents = schema.filter(function(q) { return q.ifProvider.length > 0; });
+
+    roots.forEach(function(q) {
+      html += '<div class="flow-item root">' + esc(q.id) + ' <small class="text-muted">(pos ' + q.position + ')</small></div>';
+      var children = dependents.filter(function(d) {
+        return d.ifProvider.some(function(p) { return p.providerId === q.id; });
+      });
+      children.forEach(function(child) {
+        var cond = child.ifProvider.filter(function(p) { return p.providerId === q.id; })
+          .map(function(p) { return p.value || '!empty'; }).join('|');
+        html += '<div class="flow-item dependent"><span class="flow-arrow">└─</span> ' +
+          esc(child.id) + ' <small class="text-muted">si ' + esc(q.id) + '=' + esc(cond) + '</small></div>';
+      });
+    });
+
+    var orphans = dependents.filter(function(d) {
+      return !d.ifProvider.some(function(p) {
+        return roots.some(function(r) { return r.id === p.providerId; });
+      });
+    });
+    if (orphans.length) {
+      html += '<hr style="margin:5px 0;">';
+      orphans.forEach(function(q) {
+        var deps = q.ifProvider.map(function(p) { return p.providerId + '=' + (p.value || '!empty'); }).join(', ');
+        html += '<div class="flow-item dependent"><span class="flow-arrow">└─</span> ' +
+          esc(q.id) + ' <small class="text-muted">si ' + esc(deps) + '</small></div>';
+      });
+    }
+
+    container.innerHTML = html || '<em class="text-muted">Sin preguntas</em>';
+  }
+
+  function renderJSON() {
+    document.getElementById('json-output').textContent = JSON.stringify(schema, null, 2);
+    renderWarnings(validateSchema());
+  }
+
+  function addQuestion() {
+    var currentQsId = document.getElementById('qs-selector').value;
+    var usedIds = schema.map(function(q) { return q.id; });
+    var filtered = availableQuestions.filter(function(q) {
+      if (currentQsId && currentQsId !== '__new__' && q.questionsetid !== currentQsId) return false;
+      return usedIds.indexOf(q.id) === -1;
+    });
+    var newId = filtered.length > 0 ? filtered[0].id : 'nueva_pregunta_' + (schema.length + 1);
+    schema.push({
+      id: newId,
+      position: schema.length + 1,
+      defaultProperties: {visible: true, enabled: true, required: false},
+      ifProvider: []
+    });
+    editingIndex = schema.length - 1;
+    renderTable();
+    editQuestion(editingIndex);
+    renderFlowPreview();
+    renderJSON();
+  }
+
+  function editQuestion(idx) {
+    editingIndex = idx;
+    var q = schema[idx];
+    document.getElementById('edit-panel').style.display = 'block';
+
+    var sel = document.getElementById('edit-id');
+    var customInput = document.getElementById('edit-id-custom');
+    var toggle = document.getElementById('edit-id-custom-toggle');
+    var optionExists = Array.prototype.slice.call(sel.options).some(function(o) { return o.value === q.id; });
+
+    if (optionExists) {
+      sel.value = q.id;
+      toggle.checked = false;
+      sel.style.display = '';
+      customInput.style.display = 'none';
+      customInput.value = '';
+    } else {
+      toggle.checked = true;
+      sel.style.display = 'none';
+      customInput.style.display = '';
+      customInput.value = q.id;
+    }
+
+    document.getElementById('edit-position').value = q.position;
+    document.getElementById('edit-visible').checked = q.defaultProperties.visible;
+    document.getElementById('edit-enabled').checked = q.defaultProperties.enabled;
+    document.getElementById('edit-required').checked = q.defaultProperties.required;
+    renderDeps(q.ifProvider);
+    renderTable();
+  }
+
+  function renderDeps(ifProvider) {
+    var container = document.getElementById('deps-list');
+    container.innerHTML = '';
+    ifProvider.forEach(function(dep, i) {
+      var div = document.createElement('div');
+      div.className = 'dep-row';
+      div.innerHTML =
+        '<button type="button" class="btn btn-danger btn-xs btn-remove-dep" data-idx="' + i + '"><i class="fa fa-times"></i></button>' +
+        '<div class="form-group" style="margin-bottom:5px;">' +
+          '<label style="font-size:11px;">Provider ID</label>' +
+          '<select class="form-control input-sm dep-provider" data-idx="' + i + '">' +
+            getProviderOptions(dep.providerId) +
+          '</select>' +
+        '</div>' +
+        '<div class="form-group" style="margin-bottom:5px;">' +
+          '<label style="font-size:11px;">Condición</label>' +
+          '<select class="form-control input-sm dep-cond-type" data-idx="' + i + '">' +
+            '<option value="value"' + (dep.value !== undefined ? ' selected' : '') + '>Valor específico</option>' +
+            '<option value="isNotEmpty"' + (dep.isNotEmpty ? ' selected' : '') + '>No vacío</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="form-group dep-value-group" style="margin-bottom:5px;' + (dep.isNotEmpty ? 'display:none;' : '') + '">' +
+          '<label style="font-size:11px;">Valor</label>' +
+          '<input type="text" class="form-control input-sm dep-value" data-idx="' + i + '" value="' + esc(dep.value || '') + '" placeholder="Yes, No, 1...">' +
+        '</div>' +
+        '<div class="checkbox" style="margin:2px 0;"><label style="font-size:11px;"><input type="checkbox" class="dep-prop-visible" data-idx="' + i + '"' + (dep.properties.visible ? ' checked' : '') + '> Visible</label></div>' +
+        '<div class="checkbox" style="margin:2px 0;"><label style="font-size:11px;"><input type="checkbox" class="dep-prop-enabled" data-idx="' + i + '"' + (dep.properties.enabled ? ' checked' : '') + '> Habilitada</label></div>' +
+        '<div class="checkbox" style="margin:2px 0;"><label style="font-size:11px;"><input type="checkbox" class="dep-prop-required" data-idx="' + i + '"' + (dep.properties.required ? ' checked' : '') + '> Obligatoria</label></div>';
+      container.appendChild(div);
+    });
+
+    container.querySelectorAll('.btn-remove-dep').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var idx = parseInt(this.getAttribute('data-idx'));
+        var q = schema[editingIndex];
+        q.ifProvider.splice(idx, 1);
+        renderDeps(q.ifProvider);
+      });
+    });
+
+    container.querySelectorAll('.dep-cond-type').forEach(function(sel) {
+      sel.addEventListener('change', function() {
+        var row = this.closest('.dep-row');
+        var valGroup = row.querySelector('.dep-value-group');
+        valGroup.style.display = (this.value === 'isNotEmpty') ? 'none' : '';
+      });
+    });
+  }
+
+  function getProviderOptions(selected) {
+    var options = '';
+    schema.forEach(function(q, i) {
+      if (i !== editingIndex) {
+        var label = q.id;
+        var match = availableQuestions.find(function(aq) { return aq.id === q.id; });
+        if (match) label = q.id + ' — ' + match.label;
+        options += '<option value="' + esc(q.id) + '"' + (q.id === selected ? ' selected' : '') + '>' + esc(label) + '</option>';
+      }
+    });
+    return options;
+  }
+
+  function addDependency() {
+    if (editingIndex < 0) return;
+    var q = schema[editingIndex];
+    q.ifProvider.push({
+      providerId: schema.length > 1 ? schema[0].id : '',
+      value: 'Yes',
+      properties: {visible: true, enabled: true, required: false}
+    });
+    renderDeps(q.ifProvider);
+  }
+
+  function saveQuestion() {
+    if (editingIndex < 0) return;
+    var q = schema[editingIndex];
+    var toggle = document.getElementById('edit-id-custom-toggle');
+    if (toggle.checked) {
+      q.id = document.getElementById('edit-id-custom').value.trim().toLowerCase();
+    } else {
+      q.id = document.getElementById('edit-id').value;
+    }
+    if (!q.id) { alert('Seleccioná o ingresá un ID de pregunta'); return; }
+    q.position = parseFloat(document.getElementById('edit-position').value) || 1;
+    q.defaultProperties = {
+      visible: document.getElementById('edit-visible').checked,
+      enabled: document.getElementById('edit-enabled').checked,
+      required: document.getElementById('edit-required').checked
+    };
+
+    var depsContainer = document.getElementById('deps-list');
+    var depRows = depsContainer.querySelectorAll('.dep-row');
+    q.ifProvider = [];
+    depRows.forEach(function(row, i) {
+      var condType = row.querySelector('.dep-cond-type').value;
+      var dep = {
+        providerId: row.querySelector('.dep-provider').value,
+        properties: {
+          visible: row.querySelector('.dep-prop-visible').checked,
+          enabled: row.querySelector('.dep-prop-enabled').checked,
+          required: row.querySelector('.dep-prop-required').checked
+        }
+      };
+      if (condType === 'value') {
+        dep.value = row.querySelector('.dep-value').value.trim();
+      } else {
+        dep.isNotEmpty = true;
+      }
+      q.ifProvider.push(dep);
+    });
+
+    renderTable();
+    renderFlowPreview();
+    renderJSON();
+  }
+
+  function cancelEdit() {
+    editingIndex = -1;
+    document.getElementById('edit-panel').style.display = 'none';
+    renderTable();
+  }
+
+  function exportJSON() {
+    var json = JSON.stringify(schema, null, 2);
+    var blob = new Blob([json], {type: 'application/json'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'questionset-schema.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function importJSON() {
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.addEventListener('change', function(e) {
+      var file = e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function(ev) {
+        try {
+          var imported = JSON.parse(ev.target.result);
+          if (Array.isArray(imported)) {
+            schema = imported;
+            editingIndex = -1;
+            document.getElementById('edit-panel').style.display = 'none';
+            renderTable(); renderFlowPreview(); renderJSON();
+            alert('Schema importado: ' + schema.length + ' preguntas');
+          } else {
+            alert('El JSON debe ser un array');
+          }
+        } catch(err) {
+          alert('Error parseando JSON: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    });
+    input.click();
+  }
+
+  function copyJSON() {
+    var text = document.getElementById('json-output').textContent;
+    navigator.clipboard.writeText(text).then(function() {
+      var btn = document.getElementById('btn-copy-json');
+      btn.innerHTML = '<i class="fa fa-check"></i> Copiado';
+      setTimeout(function() { btn.innerHTML = '<i class="fa fa-copy"></i> Copiar'; }, 2000);
+    });
+  }
+
+  function validateSchema() {
+    var warnings = [];
+    var currentQsId = document.getElementById('qs-selector').value;
+    var questionIds = availableQuestions
+      .filter(function(q) { return q.id; })
+      .map(function(q) { return q.id; });
+    var schemaIds = schema.map(function(q) { return q.id; });
+
+    schema.forEach(function(q, i) {
+      if (questionIds.indexOf(q.id) === -1) {
+        warnings.push('Pregunta "' + q.id + '" (pos ' + q.position + ') no existe en la DB');
+      }
+      q.ifProvider.forEach(function(dep) {
+        if (schemaIds.indexOf(dep.providerId) === -1) {
+          warnings.push('"' + q.id + '" depende de "' + dep.providerId + '" que no está en el schema');
+        }
+        if (questionIds.indexOf(dep.providerId) === -1) {
+          warnings.push('"' + q.id + '" depende de "' + dep.providerId + '" que no existe en la DB');
+        }
+      });
+    });
+
+    var dupes = schemaIds.filter(function(id, idx) { return schemaIds.indexOf(id) !== idx; });
+    dupes.forEach(function(id) {
+      warnings.push('ID duplicado en el schema: "' + id + '"');
+    });
+
+    return warnings;
+  }
+
+  function renderWarnings(warnings) {
+    var container = document.getElementById('validation-warnings');
+    if (!warnings.length) {
+      container.style.display = 'none';
+      container.innerHTML = '';
+      return;
+    }
+    container.style.display = 'block';
+    container.innerHTML = '<strong><i class="fa fa-exclamation-triangle"></i> Advertencias:</strong><ul>' +
+      warnings.map(function(w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>';
+  }
+
+  function saveToDb() {
+    var qsId = document.getElementById('qs-selector').value;
+    if (qsId === '__new__') {
+      alert('Para guardar un schema nuevo, primero cargá los datasets desde el admin.\nEste editor solo puede actualizar schemas existentes.');
+      return;
+    }
+
+    var warnings = validateSchema();
+    var msg = '¿Guardar el schema en la base de datos?\nEsto sobreescribirá el schema actual del QuestionSet.';
+    if (warnings.length) {
+      msg = '⚠ Hay ' + warnings.length + ' advertencia(s):\n\n' +
+        warnings.join('\n') + '\n\n¿Guardar de todos modos?';
+    }
+    if (!confirm(msg)) return;
+
+    fetch('/admin/questionset/save', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({questionsetId: qsId, schema: schema})
+    })
+    .then(function(res) { return res.json(); })
+    .then(function(data) {
+      if (data.status === 'ok') {
+        alert('Schema guardado correctamente');
+      } else {
+        alert('Error: ' + data.message);
+      }
+    })
+    .catch(function(err) {
+      alert('Error de red: ' + err.message);
+    });
+  }
+
+  function boolIcon(val) {
+    return val ? '<i class="fa fa-check text-success"></i>' : '<i class="fa fa-times text-muted"></i>';
+  }
+
+  function esc(str) {
+    var div = document.createElement('div');
+    div.appendChild(document.createTextNode(str));
+    return div.innerHTML;
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+{% endblock %}

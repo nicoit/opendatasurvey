@@ -88,7 +88,7 @@ const SubmitActions = props => {
                 <button type="submit" className="btn" value="publish" name="reviewAction">Aceptar y Publicar</button>
               </form>
               <form method="post" acceptCharset="utf-8" className="entry-form" onSubmit={props.onSubmitHandler}>
-                <button type="submit" className="btn" value="reject" name="reviewAction" className="reject">Rechazar</button>
+                <button type="submit" className="btn reject" value="reject" name="reviewAction">Rechazar</button>
               </form>
             </div>
           </div>
@@ -144,7 +144,16 @@ const QuestionInstructions = props => {
   return (<div className="instructions"></div>);
 };
 
-const QuestionComments = React.createClass({
+class QuestionComments extends React.Component {
+  constructor(props) {
+    super(props);
+    this.handler = this.handler.bind(this);
+  }
+
+  handler(e) {
+    this.props.onCommentChange(this, e.target.value);
+  }
+
   render() {
     let readOnlyOpts = {};
     if (this.props.readonly) readOnlyOpts.readOnly = 'readonly';
@@ -159,12 +168,8 @@ const QuestionComments = React.createClass({
                 disabled={this.props.disabled}
                 {...readOnlyOpts}></textarea>
     </div>);
-  },
-
-  handler(e) {
-    this.props.onCommentChange(this, e.target.value);
   }
-});
+}
 
 const QuestionHeader = props => {
   return (

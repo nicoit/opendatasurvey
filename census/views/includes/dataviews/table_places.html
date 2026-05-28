@@ -83,7 +83,7 @@
                       {% set badgeClass = 'label-important'%}
                     {%- endif %}
 
-                    <div class="entry-year {{ badgeClass }}" title="{{ entry.updatedAt|dateformat }} ({{ gettext("Submitted by") }} {{ entry.Submitter.fullName() }} {{ gettext("and reviewed by") }} {{ entry.Submitter.fullName() }})">{{entry.year}}</div>
+                    <div class="entry-year {{ badgeClass }}" title="{{ entry.updatedAt|dateformat }}{% if entry.Submitter %} ({{ gettext('Submitted by') }} {{ entry.Submitter.fullName() }}{% if entry.Reviewer %} {{ gettext('and reviewed by') }} {{ entry.Reviewer.fullName() }}{% endif %}){% endif %}">{{entry.year}}</div>
                     {% if submissionsAllowed %}
                       {% if submissions|length %}
                         <span class="pending badge badge-warning" title="{{ gettext("Pending submissions") }}">{{ submissions|length }}</span>

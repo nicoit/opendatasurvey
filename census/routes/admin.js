@@ -20,6 +20,9 @@ var adminRoutes = function(coreMiddlewares) {
   router.post(utils.scoped('/load/config'), coreMixins, admin.loadConfig);
   router.post(utils.scoped('/buildindex'), coreMixins, admin.buildIndexSite);
 
+  router.get(utils.scoped('/questionset'), coreMixins, admin.questionsetEditor);
+  router.post(utils.scoped('/questionset/save'), coreMixins, admin.questionsetSave);
+
   return router;
 };
 

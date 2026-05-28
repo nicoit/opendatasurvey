@@ -1,8 +1,6 @@
 'use strict';
 
 var _ = require('lodash');
-var Promise = require('bluebird');
-var request = require('request');
 var xss = require('xss');
 var csv = require('csv');
 
@@ -60,8 +58,7 @@ var getSheetParams = function(url) {
 };
 
 var getCsvFromSheetParams = function(info) {
-  var tmpl = 'https://docs.google.com/spreadsheet/pub?key=KEY&' +
-    'single=true&gid=INDEX&output=csv';
+  var tmpl = 'https://docs.google.com/spreadsheets/d/KEY/export?format=csv&gid=INDEX';
   return tmpl.replace('KEY', info.key).replace('INDEX', info.sheet);
 };
 
@@ -75,33 +72,35 @@ var getCsvForGoogleSheet = function(url) {
 };
 
 var getDataAsCsv = function(url, cb) {
-  request.get(url, function(err, res, body) {
-    if (err) {
-      cb(err, false);
-    }
-    var output = [];
-    var parser = csv.parse({
-      relax: true,
-      skip_empty_lines: true
-    });
-
-    parser
-      .on('readable', function(data) {
-        while ((data = parser.read())) {
-          output.push(data);
-        }
-      })
-      .on('error', function(err) {
-        cb(err, false);
-      })
-      .on('end', function() {
-        var result = _mapParsedCsvData(output);
-        cb(false, result);
+  fetch(url)
+    .then(function(res) { return res.text(); })
+    .then(function(body) {
+      var output = [];
+      var parser = csv.parse({
+        relax: true,
+        skip_empty_lines: true
       });
 
-    parser.write(body);
-    parser.end();
-  });
+      parser
+        .on('readable', function(data) {
+          while ((data = parser.read())) {
+            output.push(data);
+          }
+        })
+        .on('error', function(err) {
+          cb(err, false);
+        })
+        .on('end', function() {
+          var result = _mapParsedCsvData(output);
+          cb(false, result);
+        });
+
+      parser.write(body);
+      parser.end();
+    })
+    .catch(function(err) {
+      cb(err, false);
+    });
 };
 
 let spreadsheetParse = function(fileUrl) {

@@ -1,46 +1,47 @@
 'use strict';
 
-var fs = require('fs');
-var path = require('path');
-var Sequelize = require('sequelize');
-var Umzug = require('umzug');
-var basename = path.basename(module.filename);
-var mixinsFile = path.basename('./mixins.js');
-var utilsFile = path.basename('./utils.js');
-var migrationsDir = path.join(path.dirname(path.dirname(module.filename)),
+const fs = require('fs');
+const path = require('path');
+const {Sequelize} = require('sequelize');
+const {Umzug, SequelizeStorage} = require('umzug');
+const basename = path.basename(module.filename);
+const mixinsFile = 'mixins.js';
+const utilsFile = 'utils.js';
+const migrationsDir = path.join(path.dirname(path.dirname(module.filename)),
   'migrations');
-var config = require('../config');
-var dbConfig = config.get('database');
-var utils = require('./utils');
-var sequelize;
-var umzug;
-var db = {};
+const config = require('../config');
+const dbConfig = config.get('database');
+const utils = require('./utils');
+let sequelize;
+const db = {};
 
 if (process.env.DATABASE_URL) {
-  // Use DATABASE_URL if it exists, for Heroku.
   sequelize = new Sequelize(process.env.DATABASE_URL, dbConfig);
 } else {
-  // Fallback to normal config, for local development and test environments.
-  if (config.get('env').toLowerCase() === 'test') {
-    dbConfig.database = dbConfig.database + '_test';
-  }
+  const dbName = config.get('env').toLowerCase() === 'test' ?
+    dbConfig.database + '_test' : dbConfig.database;
   sequelize = new Sequelize(
-    dbConfig.database,
+    dbName,
     dbConfig.username,
     dbConfig.password,
     dbConfig);
 }
 
-umzug = new Umzug({
-  storage: 'sequelize',
-  storageOptions: {
-    sequelize: sequelize,
-    modelName: 'sequelizemeta'
-  },
+const umzug = new Umzug({
   migrations: {
-    params: [sequelize.getQueryInterface(), Sequelize],
-    path: migrationsDir
-  }
+    glob: path.join(migrationsDir, '*.js').replace(/\\/g, '/'),
+    resolve: ({name, path: migrationPath, context}) => {
+      const migration = require(migrationPath);
+      return {
+        name,
+        up: async () => migration.up(context.queryInterface, context.Sequelize),
+        down: async () => migration.down(context.queryInterface, context.Sequelize)
+      };
+    }
+  },
+  context: {queryInterface: sequelize.getQueryInterface(), Sequelize},
+  storage: new SequelizeStorage({sequelize, modelName: 'sequelizemeta'}),
+  logger: console
 });
 
 fs
@@ -51,7 +52,7 @@ fs
       (file !== utilsFile);
   })
   .forEach(function(file) {
-    var model = sequelize.import(path.join(__dirname, file));
+    const model = require(path.join(__dirname, file))(sequelize, Sequelize.DataTypes);
     db[model.name] = model;
   });
 

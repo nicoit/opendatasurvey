@@ -2,9 +2,10 @@
 
 const _ = require('lodash');
 const passport = require('passport');
-const uuid = require('uuid');
-const GoogleStrategy = require('passport-google-oauth').OAuth2Strategy;
+const {v4: uuidv4} = require('uuid');
+const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const FacebookStrategy = require('passport-facebook').Strategy;
+const {Op} = require('sequelize');
 const models = require('../models');
 const config = require('../config');
 
@@ -18,39 +19,33 @@ var scopedPath = function(relativePath) {
   return '/subdomain/:domain{PATH}'.replace('{PATH}', relativePath);
 };
 
-var resolveProfile = function(profile, provider, done) {
-  var obj = {
-    id: uuid.v4(),
-    anonymous: false,
-    emails: _.forEach(profile.emails, function(e, i, l) {
-      l[i] = e.value;
-    }),
-    firstName: profile.name.givenName,
-    lastName: profile.name.familyName,
-    homePage: profile.profileUrl,
-    providers: {provider: profile.id}
-  };
+var resolveProfile = async function(profile, provider, done) {
+  try {
+    const obj = {
+      id: uuidv4(),
+      anonymous: false,
+      emails: _.map(profile.emails, e => e.value),
+      firstName: profile.name.givenName,
+      lastName: profile.name.familyName,
+      homePage: profile.profileUrl,
+      providers: {provider: profile.id}
+    };
 
-  models.User.findOne({
-    where: {
-      emails: {
-        $overlap: obj.emails
-      }
-    }
-  }).then(function(result) {
+    let result = await models.User.findOne({
+      where: {emails: {[Op.overlap]: obj.emails}}
+    });
+
     if (result) {
-      // We have a match. Ensure that the user has this provider saved.
       result.providers = _.assign(result.providers, obj.providers);
-      result.save().then(function(result) {
-        done(null, result);
-      });
+      result = await result.save();
     } else {
-      // We had no match. Create a new user.
-      models.User.create(obj).then(function(result) {
-        done(null, result);
-      });
+      result = await models.User.create(obj);
     }
-  });
+
+    done(null, result);
+  } catch (err) {
+    done(err);
+  }
 };
 
 var setupAuth = function() {

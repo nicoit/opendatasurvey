@@ -4,7 +4,7 @@ var uuid = require('uuid');
 
 module.exports = {
   up: function(queryInterface, Sequelize) {
-    queryInterface.createTable('notification_log', {
+    return queryInterface.createTable('notification_log', {
       id: {
         type: Sequelize.UUID,
         defaultValue: Sequelize.UUIDV4,
@@ -22,18 +22,16 @@ module.exports = {
         comment: 'Datetime notification last sent'
       }
     }).then(function() {
-      queryInterface.sequelize.query(
-        queryInterface.QueryGenerator.bulkInsertQuery('notification_log', [
-          {
-            id: uuid.v4(),
-            type: 'comments',
-            lastAt: new Date()
-          }
-        ])
-      );
+      return queryInterface.bulkInsert('notification_log', [
+        {
+          id: uuid.v4(),
+          type: 'comments',
+          lastAt: new Date()
+        }
+      ]);
     });
   },
   down: function(queryInterface, Sequelize) {
-    queryInterface.dropTable('notification_log');
+    return queryInterface.dropTable('notification_log');
   }
 };

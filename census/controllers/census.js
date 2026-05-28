@@ -1,17 +1,19 @@
 'use strict';
 
 const _ = require('lodash');
-const marked = require('marked');
+const {marked: markedParser} = require('marked');
+const marked = function(str) {
+  return markedParser(str || '');
+};
 const config = require('../config');
-const uuid = require('uuid');
+const {v4: uuidv4} = require('uuid');
 const utils = require('./utils');
 const util = require('util');
 const modelUtils = require('../models').utils;
-const Promise = require('bluebird');
 const nunjucks = require('nunjucks');
 const React = require('react'); // eslint-disable-line no-unused-vars
 const renderToString = require('react-dom/server').renderToString;
-const EntryForm = require('../ui_app/EntryForm');
+const EntryForm = require('../ui_app/EntryForm').default;
 
 let submitGet = function(req, res, data) {
   let dataset = _.find(data.datasets,
@@ -38,7 +40,7 @@ let submitGet = function(req, res, data) {
       updateEvery: dataset.updateevery
     });
   }
-  Promise.join(qsSchemaPromise, questionsPromise, (qsSchema, questions) => {
+  Promise.all([qsSchemaPromise, questionsPromise]).then(([qsSchema, questions]) => {
     if (qsSchema === undefined) qsSchema = [];
     let currentAnswers = _.get(data.currentState.match, 'answers');
     questions = _.map(questions, question => {
@@ -128,7 +130,7 @@ let submitPost = function(req, res, data) {
     }
 
     let defaultObjectToSave = {
-      id: uuid.v4(),
+      id: uuidv4(),
       site: req.params.site.id,
       place: req.body.place,
       dataset: req.body.dataset,
@@ -272,7 +274,7 @@ let pending = function(req, res) {
     return modelUtils.getData(dataOptions)
     .then(data => [data, entry]);
   })
-  .spread(function(data, entry) {
+  .then(function([data, entry]) {
     let dataset = _.find(data.datasets, {id: entry.dataset});
     let place = _.find(data.places, {id: entry.place});
     let places = modelUtils.translateSet(req, data.places);
@@ -291,7 +293,7 @@ let pending = function(req, res) {
       });
     }
     let submissionDiscussionURL = getDiscussionUrlForRequest(req, dataset.name, place.name);
-    Promise.join(qsSchemaPromise, questionsPromise, (qsSchema, questions) => {
+    Promise.all([qsSchemaPromise, questionsPromise]).then(([qsSchema, questions]) => {
       if (qsSchema === undefined) qsSchema = [];
       let match = {place: place.id, dataset: dataset.id};
       data.currentState = utils.getCurrentState(data, match, req.params.year);
@@ -367,7 +369,7 @@ let pending = function(req, res) {
 
 let reviewPost = function(req, res) {
   // Get the entry from the DB
-  req.app.get('models').Entry.findById(req.params.id)
+  req.app.get('models').Entry.findByPk(req.params.id)
   .then(entry => {
     if (!entry) {
       res.status(404).send(util.format(req.gettext('There is no entry with id %s'),
@@ -387,7 +389,7 @@ let reviewPost = function(req, res) {
     return modelUtils.getData(dataOptions)
     .then(data => [entry, data]);
   })
-  .spread((entry, data) => {
+  .then(([entry, data]) => {
     // Save the proposed entry
     let acceptSubmission = (req.body.reviewAction === 'publish');
 
@@ -409,9 +411,9 @@ let reviewPost = function(req, res) {
     return entry.save()
     .then(() => [entry, data, acceptSubmission]);
   })
-  .spread((entry, data, acceptSubmission) => {
+  .then(([entry, data, acceptSubmission]) => {
     // Update the previous existing entry, if necessary.
-    let existingEntry = _.first(data.entries);
+    let existingEntry = _.head(data.entries);
     if (acceptSubmission &&
         existingEntry &&
         existingEntry.year === entry.year &&

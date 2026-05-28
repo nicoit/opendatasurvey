@@ -99,11 +99,74 @@ let buildIndexSite = function(req, res) {
     });
 };
 
+let questionsetEditor = function(req, res) {
+  const models = req.app.get('models');
+  const siteId = req.params.domain;
+
+  Promise.all([
+    models.QuestionSet.findAll({where: {site: siteId}}),
+    models.Dataset.findAll({where: {site: siteId}}),
+    models.Question.findAll({where: {site: siteId}, order: [['order', 'ASC']]})
+  ]).then(([questionSets, datasets, questions]) => {
+    const qsData = questionSets.map(qs => {
+      const dsNames = datasets
+        .filter(ds => ds.questionsetid === qs.id)
+        .map(ds => ds.name || ds.id)
+        .join(', ');
+      return {
+        id: qs.id,
+        qsSchema: qs.qsSchema,
+        datasets: dsNames || 'sin datasets'
+      };
+    });
+    const questionIds = questions.map(q => ({
+      id: q.id,
+      questionsetid: q.questionsetid,
+      label: q.questionshort || q.question || q.id
+    }));
+    res.render('admin_questionset.html', {
+      questionSets: qsData,
+      questionIds: questionIds,
+      site: res.locals.site,
+      currentUser: req.user
+    });
+  }).catch(err => {
+    console.log(err.stack);
+    res.status(500).send({status: 'error', message: err.message});
+  });
+};
+
+let questionsetSave = function(req, res) {
+  const models = req.app.get('models');
+  const siteId = req.params.domain;
+  const {questionsetId, schema} = req.body;
+
+  if (!questionsetId || !Array.isArray(schema)) {
+    return res.status(400).json({status: 'error', message: 'Datos inválidos'});
+  }
+
+  models.QuestionSet.findOne({where: {id: questionsetId, site: siteId}})
+    .then(qs => {
+      if (!qs) {
+        return res.status(404).json({status: 'error', message: 'QuestionSet no encontrado'});
+      }
+      return qs.update({qsSchema: schema}).then(() => {
+        res.json({status: 'ok', message: 'Schema actualizado'});
+      });
+    })
+    .catch(err => {
+      console.log(err.stack);
+      res.status(500).json({status: 'error', message: err.message});
+    });
+};
+
 module.exports = {
   dashboard: dashboard,
   loadConfig: loadConfig,
   loadPlaces: loadPlaces,
   loadDatasets: loadDatasets,
   loadQuestionSets: loadQuestionSets,
-  buildIndexSite: buildIndexSite
+  buildIndexSite: buildIndexSite,
+  questionsetEditor: questionsetEditor,
+  questionsetSave: questionsetSave
 };

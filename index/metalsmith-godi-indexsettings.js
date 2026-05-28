@@ -27,7 +27,7 @@ function plugin(options) {
     let metadata = metalsmith.metadata();
 
     debug('Adding ancillary pages.');
-    models.Site.findById(options.domain)
+    models.Site.findByPk(options.domain)
     .then(site => {
       // Get ancillary page content from Index settings.
       const indexSettings = site.indexSettings;
@@ -39,7 +39,7 @@ function plugin(options) {
             title: _.capitalize(keyName),
             layout: 'page.html',
             breadcrumbTitle: _.capitalize(keyName),
-            contents: new Buffer(v)
+            contents: Buffer.from(v)
           };
           files[keyName + '.md'] = fileData;
           metadata.ancillary_pages.push(keyName);

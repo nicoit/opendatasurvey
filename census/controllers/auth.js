@@ -10,16 +10,18 @@ var login = function(req, res) {
   res.render('login.html');
 };
 
-var logout = function(req, res) {
-  req.logout();
+var logout = function(req, res, next) {
+  req.logout(function(err) {
+    if (err) return next(err);
 
-  req.session.nextUrl = req.app.get('urlTmpl')
-    .replace('SCHEME', req.app.get('config').get('connection_scheme'))
-    .replace('SUB', req.session.activeSite)
-    .replace('DOMAIN', req.app.get('config').get('base_domain'))
-    .replace('PATH', req.query.next || '');
+    req.session.nextUrl = req.app.get('urlTmpl')
+      .replace('SCHEME', req.app.get('config').get('connection_scheme'))
+      .replace('SUB', req.session.activeSite)
+      .replace('DOMAIN', req.app.get('config').get('base_domain'))
+      .replace('PATH', req.query.next || '');
 
-  res.redirect(req.session.nextUrl);
+    res.redirect(req.session.nextUrl);
+  });
 };
 
 var loggedin = function(req, res) {

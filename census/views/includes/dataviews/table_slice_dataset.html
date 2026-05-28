@@ -63,7 +63,7 @@
               {% if not is_index %}
               <td class="year">
                 {% if entry %}
-                  <span title="{{ entry.updatedAt|dateformat }} ({{ gettext('Submitted by') }} {{ entry.Submitter.fullName() }} {% if entry.Reviewer %}{{ gettext('and reviewed by') }} {{ entry.Reviewer.fullName() }}{% endif %})">{{ entry.year }}</span>
+                  <span title="{{ entry.updatedAt|dateformat }}{% if entry.Submitter %} ({{ gettext('Submitted by') }} {{ entry.Submitter.fullName() }}{% if entry.Reviewer %} {{ gettext('and reviewed by') }} {{ entry.Reviewer.fullName() }}{% endif %}){% endif %}">{{ entry.year }}</span>
                 {% endif %}
               </td>
               {% endif %}
@@ -88,9 +88,9 @@
               <td class="queued-context">
                 <span style="visibility: hidden;">{{ place.name }}</span>
                 <h6><span class="icon">&#8627;</span> {{ gettext("Awaiting review") }}</h6>
-                <span title="{{ gettext('Submitted by')}} {{ submission.Submitter.firstName}}" class="queued-user">
+                <span title="{{ gettext('Submitted by')}} {{ submission.Submitter.firstName if submission.Submitter else '' }}" class="queued-user">
                   <span class="glyphicon glyphicon-user" aria-hidden="true"></span>&nbsp;
-                  {{ submission.Submitter.firstName }}
+                  {{ submission.Submitter.firstName if submission.Submitter else gettext('Anonymous') }}
                 </span>
                 <br>
                 <span title="{{ gettext('Submitted on')}} {{ submission.createdAt|dateformat }}" class="queued-time">
@@ -112,7 +112,7 @@
               {% if not is_index %}
               <td class="year">
                 {% if submission %}
-                  <span title="{{ submission.updatedAt|dateformat }} ({{ gettext('Submitted by') }} {{ submission.Submitter.fullName() }})">{{ submission.year }}</span>
+                  <span title="{{ submission.updatedAt|dateformat }}{% if submission.Submitter %} ({{ gettext('Submitted by') }} {{ submission.Submitter.fullName() }}){% endif %}">{{ submission.year }}</span>
                 {% endif %}
               </td>
               {% endif %}

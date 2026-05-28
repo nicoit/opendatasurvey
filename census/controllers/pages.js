@@ -1,8 +1,12 @@
 'use strict';
 
 var _ = require('lodash');
-var marked = require('marked');
+var {marked: markedParser} = require('marked');
 var modelUtils = require('../models').utils;
+
+var marked = function(str) {
+  return markedParser(str || '');
+};
 
 var faq = function(req, res) {
   var qTmpl = req.app.get('view_env').getTemplate('_snippets/questions.html');
@@ -45,7 +49,7 @@ var changes = function(req, res) {
     .then(function(data) {
       data.loggedin = req.session.loggedin;
       data.year = res.locals.surveyYear;
-      data.items = _.sortByOrder(data.entries
+      data.items = _.orderBy(data.entries
         .concat(data.pending)
         .concat(data.rejected), 'updatedAt', 'desc');
       data.breadcrumbTitle = req.gettext('Recent Changes');
@@ -171,7 +175,7 @@ var entry = function(req, res) {
 
   modelUtils.getData(dataOptions)
     .then(function(data) {
-      data.entry = _.first(data.entries);
+      data.entry = _.head(data.entries);
       if (!data.entry) {
         return res.status(404)
           .send(req.gettext('There is no matching entry in our database. ' +

@@ -1,23 +1,24 @@
-define(['jquery', 'bootstrap', 'sexyTables'], function($, bootstrap, sexy) {
+var $ = require('jquery');
+require('sticky-kit');
+require('jquery.kinetic');
+require('../vendor/sexytables-1.0.min');
 
-    function initializeUI() {
-        $('.download-action').on('click', function() {
-            $("#tell-us").modal();
-        });
+function initializeUI() {
+    $('.download-action').on('click', function() {
+        $("#tell-us").modal();
+    });
 
-        $('body').on('click', 'a.ok-ribbon', function(e) {
-            $(this).toggleClass("closed open");
-            $('#ok-panel').toggleClass("closed open");
-            return false;
-        });
+    $('body').on('click', 'a.ok-ribbon', function(e) {
+        $(this).toggleClass("closed open");
+        $('#ok-panel').toggleClass("closed open");
+        return false;
+    });
 
-        $(document).ready(function() {
-            sexyTables();
-        })
+    if (typeof window.sexyTables === 'function') {
+        window.sexyTables();
     }
+}
 
-    return {
-        init: initializeUI,
-    };
-
-});
+module.exports = {
+    init: initializeUI,
+};

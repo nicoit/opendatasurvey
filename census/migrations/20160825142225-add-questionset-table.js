@@ -2,7 +2,7 @@
 
 module.exports = {
   up: function(queryInterface, Sequelize) {
-    queryInterface.createTable('questionset', {
+    return queryInterface.createTable('questionset', {
       id: {
         type: Sequelize.STRING,
         primaryKey: true,
@@ -30,6 +30,6 @@ module.exports = {
     });
   },
   down: function(queryInterface, Sequelize) {
-    queryInterface.dropTable('questionset');
+    return queryInterface.dropTable('questionset');
   }
 };

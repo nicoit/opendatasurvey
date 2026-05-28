@@ -1,7 +1,7 @@
 'use strict';
 
-require('babel-core/register')({
-  presets: ['es2015', 'react']
+require('@babel/register')({
+  presets: ['@babel/preset-env', '@babel/preset-react']
 });
 
 function start() {
@@ -17,17 +17,14 @@ function start() {
   var favicon = require('serve-favicon');
   var flash = require('connect-flash');
   var compression = require('compression');
-  var expressValidator = require('express-validator');
   var passport = require('passport');
   var config = require('./config');
   var i18n = require('i18n-abide');
   var routes = require('./routes');
   var nunjucks = require('nunjucks');
-  var nunjucksGlobals = require('nunjucks/src/globals');
-  var raven = require('raven');
-  var Promise = require('bluebird');
-  var env;
+  var Sentry = require('@sentry/node');
   var templateFilters = require('./filters');
+  var expressValidatorCompat = require('./middlewares/validator');
   var app = express();
   var cacheAge = 3600 * 1000; // in milliseconds
   var staticRoot = path.join(__dirname, 'static');
@@ -44,22 +41,8 @@ function start() {
     return;
   });
 
-  nunjucksGlobals.currentTime = Date.now();
-
   var subdomainOptions = {
     base: config.get('base_domain')
-  };
-  var validatorOptions = {
-    customValidators: {
-      isChoice: function(value) {
-        var choices = ['true', 'false', 'null'];
-        if (choices.indexOf(value) > -1) {
-          return true;
-        } else {
-          return false;
-        }
-      }
-    }
   };
 
   app.set('config', config);
@@ -72,10 +55,12 @@ function start() {
   app.set('systemDomain', config.get('system_subdomain'));
   app.set('urlTmpl', config.get('urlTmpl'));
 
-  env = nunjucks.configure(['census/views', 'census/views_old'], {
+  var env = nunjucks.configure(['census/views', 'census/views_old'], {
     autoescape: false,
     express: app
   });
+
+  env.addGlobal('currentTime', Date.now());
 
   _.each(templateFilters, function(value, key, list) {
     env.addFilter(key, value);
@@ -83,12 +68,15 @@ function start() {
 
   app.set('view_env', env);
 
+  if (config.get('sentry_dsn')) {
+    Sentry.init({dsn: config.get('sentry_dsn')});
+  }
+
   app.use([
-    raven.middleware.express.requestHandler(config.get('sentry_dsn')),
-    raven.middleware.express.errorHandler(config.get('sentry_dsn')),
     cookieParser(),
     bodyParser.urlencoded({extended: true}),
     bodyParser.json(),
+    expressValidatorCompat(),
     methodOverride(),
     session({
       name: 'session',
@@ -101,14 +89,13 @@ function start() {
     flash(),
     i18n.abide({
       supported_languages: config.get('availableLocales'),
-      default_lang: _.first(config.get('locales')),
+      default_lang: _.head(config.get('locales')),
       translation_directory: 'census/locale/'
     }),
     express.static(staticRoot, {maxage: cacheAge})
   ]);
 
   var coreMiddlewares = [
-    expressValidator(validatorOptions),
     cors(),
     compression(),
     favicon(faviconPath),
