@@ -2,7 +2,6 @@
 
 const Sequelize = require('sequelize');
 const program = require('commander');
-var Promise = require('bluebird');
 
 var utils = require('./utils');
 var models = require('../census/models');
@@ -39,78 +38,81 @@ models.User.findAll({
       {'providers.google': providerIdValue}
     )
 })
-  // For each user with providerIdValue (should only be one)
-  .each(user => {
-    console.log(`User: ${user.get('id')}`);
+  .then(users => {
+    return users.reduce((promise, user) => {
+      return promise.then(() => {
+        console.log(`User: ${user.get('id')}`);
 
-    var tasks = [];
+        var tasks = [];
 
-    // Where submitter is user...
-    if (program.dryRun) {
-      var findSubmitterEntries = models.Entry.findAll({
-        where: {
-          submitterId: user.get('id')
+        if (program.dryRun) {
+          var findSubmitterEntries = models.Entry.findAll({
+            where: {
+              submitterId: user.get('id')
+            }
+          })
+            .then(entries => {
+              entries.forEach(entry => {
+                console.log(`Submitter for entry: ${entry.get('id')}`);
+              });
+            });
+          tasks.push(findSubmitterEntries);
+        } else {
+          var updateSubmitterEntries = models.Entry.update(
+            {
+              submitterId: utils.anonymousUserId
+            },
+            {
+              where: {
+                submitterId: user.get('id')
+              }
+            }
+          )
+            .then(([rowCount]) => {
+              console.log(`${rowCount} entries affected, as submitter`);
+            });
+          tasks.push(updateSubmitterEntries);
         }
-      })
-        // For each entry for the user...
-        .each(entry => {
-          console.log(`Submitter for entry: ${entry.get('id')}`);
-        });
-      tasks.push(findSubmitterEntries);
-    } else {
-      var updateSubmitterEntries = models.Entry.update(
-        {
-          submitterId: utils.anonymousUserId
-        },
-        {
-          where: {
-            submitterId: user.get('id')
-          }
-        }
-      )
-        .spread((rowCount, rows) => {
-          console.log(`${rowCount} entries affected, as submitter`);
-        });
-      tasks.push(updateSubmitterEntries);
-    }
 
-    // Where reviewer is user...
-    if (program.dryRun) {
-      var findReviewerEntries = models.Entry.findAll({
-        where: {
-          reviewerId: user.get('id')
+        if (program.dryRun) {
+          var findReviewerEntries = models.Entry.findAll({
+            where: {
+              reviewerId: user.get('id')
+            }
+          })
+            .then(entries => {
+              entries.forEach(entry => {
+                console.log(`Reviewer for entry: ${entry.get('id')}`);
+              });
+            });
+          tasks.push(findReviewerEntries);
+        } else {
+          var updateReviewerEntries = models.Entry.update(
+            {
+              reviewerId: utils.anonymousUserId
+            },
+            {
+              where: {
+                reviewerId: user.get('id')
+              }
+            }
+          )
+            .then(([rowCount]) => {
+              console.log(`${rowCount} entries affected, as reviewer`);
+            });
+          tasks.push(updateReviewerEntries);
         }
-      })
-        // For each entry for the user...
-        .each(entry => {
-          console.log(`Reviewer for entry: ${entry.get('id')}`);
-        });
-      tasks.push(findReviewerEntries);
-    } else {
-      var updateReviewerEntries = models.Entry.update(
-        {
-          reviewerId: utils.anonymousUserId
-        },
-        {
-          where: {
-            reviewerId: user.get('id')
-          }
-        }
-      )
-        .spread((rowCount, rows) => {
-          console.log(`${rowCount} entries affected, as reviewer`);
-        });
-      tasks.push(updateReviewerEntries);
-    }
 
-    return Promise.all(tasks)
-      .then(() => {
-        console.log('');
-        if (!program.dryRun) {
-          user.destroy();
-        }
+        return Promise.all(tasks)
+          .then(() => {
+            console.log('');
+            if (!program.dryRun) {
+              user.destroy();
+            }
+          });
       });
+    }, Promise.resolve());
   })
-    .then(() => {
-      console.log('All done!');
-    });
+  .then(() => {
+    console.log('All done!');
+  });

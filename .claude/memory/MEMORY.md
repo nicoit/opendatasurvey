@@ -1,0 +1,7 @@
+- [OpenDataSurvey Modernization](project-opendatasurvey-modernization.md) — Full stack upgrade Node 7→22, live instance running, 67 core tests passing
+- [Test Commands Reference](reference-opendatasurvey-test-commands.md) — Docker DB, mocha, webpack, app start, seed commands for opendatasurvey
+- [Argentina Sheet Reference](reference-opendatasurvey-argentina-sheet.md) — Google Sheet ID, tab structure, data quirks for Argentina census site
+- [User Profile](user-ntellez-profile.md) — Developer doing legacy Node modernization and support engineering
+- [Test Approach Feedback](feedback-test-approach.md) — Always use --bail when debugging test failures to avoid timeout cascades
+- [Marked Null Safety](feedback-marked-null-safety.md) — marked v4+ throws on null/undefined, always wrap with || '' fallback
+- [Dev TLD Chrome Issue](feedback-dev-tld-chrome.md) — Never use .dev TLD locally, Chrome HSTS forces HTTPS. Use .test instead

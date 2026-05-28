@@ -2,19 +2,13 @@
 
 var _ = require('lodash');
 
-var loadModels = function(querysets, options) {
-  return Promise.all(_.map(querysets, function(V, K) {
-    return new Promise(function(RS, RJ) {
-      V.then(function(D) {
-        RS([K, D]);
-      });
-    });
-  })).then(function(V) {
-    return {
-      data: _.object(V),
-      options: options
-    };
-  });
+var loadModels = async function(querysets, options) {
+  const keys = Object.keys(querysets);
+  const values = await Promise.all(keys.map(k => querysets[k]));
+  return {
+    data: _.zipObject(keys, values),
+    options: options
+  };
 };
 
 var siteQuery = function(domain, year, byYear) {
@@ -43,28 +37,29 @@ var translateSet = function(locale, results) {
  * options.with.{MODELNAME} to control queries actually made can be done better.
  */
 var queryData = function(options) {
+  var {Op} = require('sequelize');
   var entryParams = _.merge(
     siteQuery(options.domain, options.year, !options.cascade),
     {
-      order: '"updatedAt" DESC',
+      order: [['updatedAt', 'DESC']],
       include: [
         {model: options.models.User, as: 'Submitter'},
         {model: options.models.User, as: 'Reviewer'}
       ]
     });
   var datasetParams = _.merge(siteQuery(options.domain), {
-    order: '"order" ASC'
+    order: [['order', 'ASC']]
   });
   var placeParams = _.merge(siteQuery(options.domain), {
-    order: 'id ASC'
+    order: [['id', 'ASC']]
   });
   var questionParams = _.merge(siteQuery(options.domain), {
-    order: 'score DESC'
+    order: [['score', 'DESC']]
   });
   var querysets = {};
 
   if (options.scoredQuestionsOnly) {
-    questionParams = _.merge(questionParams, {where: {score: {$ne: 0}}});
+    questionParams.where.score = {[Op.ne]: 0};
   }
 
   // prep the querysets object
@@ -148,7 +143,7 @@ var cascadeEntries = function(entries, currentYear) {
     var matches = [];
     var candidates;
     if (value) {
-      candidates = _.sortByOrder(value, ['year', 'updatedAt'], 'desc');
+      candidates = _.orderBy(value, ['year', 'updatedAt'], ['desc', 'desc']);
       match = _.find(candidates, {isCurrent: true});
       if (match) matches.push(match);
       matches = matches.concat(_.filter(candidates, {
@@ -214,7 +209,7 @@ var excludedDatasetsByYear = function(data) {
   let years = _.uniq(_.flatten(_.map(datasets, 'disableforyears')));
   years = _.reject(years, _.isNull);
 
-  let excludedDatasetsObj = _.object(years, _.map(years, year =>
+  let excludedDatasetsObj = _.zipObject(years, _.map(years, year =>
     _.map(_.filter(datasets, ds => _.includes(ds.disableforyears, year)), 'id')
   ));
 
@@ -243,7 +238,7 @@ var excludedPlacesByYear = function(data) {
   let years = _.uniq(_.flatten(_.map(places, 'disableforyears')));
   years = _.reject(years, _.isNull);
 
-  let excludedPlacesObj = _.object(years, _.map(years, year =>
+  let excludedPlacesObj = _.zipObject(years, _.map(years, year =>
     _.map(_.filter(places, pl => _.includes(pl.disableforyears, year)), 'id')
   ));
   return excludedPlacesObj;
@@ -265,18 +260,18 @@ var processEntries = function(data, options) {
     data.entries = _.reject(data.entries, function(entry) {
       let result = false;
       if (options.exclude_datasets) {
-        result = result || _.contains(options.exclude_datasets, entry.dataset);
+        result = result || _.includes(options.exclude_datasets, entry.dataset);
       }
       if (options.exclude_places) {
-        result = result || _.contains(options.exclude_places, entry.place);
+        result = result || _.includes(options.exclude_places, entry.place);
       }
       if (options.year) {
         let excludedDatasetsForYear =
           excludedDatasetsByYear(data)[options.year];
-        result = result || _.contains(excludedDatasetsForYear, entry.dataset);
+        result = result || _.includes(excludedDatasetsForYear, entry.dataset);
 
         let excludedPlacesForYear = excludedPlacesByYear(data)[options.year];
-        result = result || _.contains(excludedPlacesForYear, entry.place);
+        result = result || _.includes(excludedPlacesForYear, entry.place);
       }
       return result;
     });
@@ -289,11 +284,11 @@ var processEntries = function(data, options) {
       e.url = setEntryUrl(e);
     });
 
-    data.pending = _.where(data.entries, {
+    data.pending = _.filter(data.entries, {
       isCurrent: false,
       reviewed: false
     });
-    data.rejected = _.where(data.entries, {
+    data.rejected = _.filter(data.entries, {
       isCurrent: false,
       reviewed: true,
       reviewResult: false
@@ -342,11 +337,11 @@ var processPlaces = function(data, options) {
     data.places = _.reject(data.places, function(place) {
       let result = false;
       if (options.exclude_places) {
-        result = result || _.contains(options.exclude_places, place.id);
+        result = result || _.includes(options.exclude_places, place.id);
       }
       if (options.year) {
         let excludedForYear = excludedPlacesByYear(data)[options.year];
-        result = result || _.contains(excludedForYear, place.id);
+        result = result || _.includes(excludedForYear, place.id);
       }
       return result;
     });
@@ -364,7 +359,7 @@ var processPlaces = function(data, options) {
             Math.round(100 * p.computedScore / datasetMaxScore);
         }
       });
-      data.places = rankObjectsByProperty(_.sortByOrder(
+      data.places = rankObjectsByProperty(_.orderBy(
         translateSet(options.locale, data.places),
         ['computedScore', 'name'], ['desc', 'asc']),
         'computedRelativeScore');
@@ -388,11 +383,11 @@ var processDatasets = function(data, options) {
     data.datasets = _.reject(data.datasets, dataset => {
       let result = false;
       if (options.exclude_datasets) {
-        result = result || _.contains(options.exclude_datasets, dataset.id);
+        result = result || _.includes(options.exclude_datasets, dataset.id);
       }
       if (options.year) {
         let excludedForYear = excludedDatasetsByYear(data)[options.year];
-        result = result || _.contains(excludedForYear, dataset.id);
+        result = result || _.includes(excludedForYear, dataset.id);
       }
       return result;
     });
@@ -410,8 +405,8 @@ var processDatasets = function(data, options) {
             Math.round(100 * d.computedScore / placeMaxScore);
         }
       });
-      data.datasets = rankObjectsByProperty(_.sortByOrder(
-        translateSet(options.locale, data.datasets), 'computedScore', 'desc'
+      data.datasets = rankObjectsByProperty(_.orderBy(
+        translateSet(options.locale, data.datasets), ['computedScore'], ['desc']
       ), 'computedRelativeScore');
     } else {
       data.datasets = translateSet(options.locale, data.datasets);
@@ -453,8 +448,9 @@ var processData = function(result) {
 /*
  * The interface to get data, all clean and ready like.
  */
-var getData = function(options) {
-  return queryData(options).then(processData);
+var getData = async function(options) {
+  const result = await queryData(options);
+  return processData(result);
 };
 
 /*

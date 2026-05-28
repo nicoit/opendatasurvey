@@ -1,7 +1,7 @@
 var config = require('../census/config');
 var email = require('emailjs');
 var nunjucks = require('nunjucks');
-var marked = require('marked');
+var {marked} = require('marked');
 
 nunjucks.configure(__dirname + '/../census/views', {watch: false});
 

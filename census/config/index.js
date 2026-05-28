@@ -4,7 +4,7 @@ var path = require('path');
 var _ = require('lodash');
 var nconf = require('nconf');
 var fs = require('fs');
-var marked = require('marked');
+var {marked} = require('marked');
 
 var getContent = function(filepath) {
   return marked(fs.readFileSync(filepath, 'utf8'));
@@ -117,13 +117,13 @@ nconf.defaults({
 module.exports = {
   get: function(key, lang) {
     if (lang) {
-      var defaultLocale = _.first(module.exports.get('locales'));
+      var defaultLocale = _.head(module.exports.get('locales'));
 
-      return nconf.get.call(nconf, key + '@' + lang) ||
-        nconf.get.call(nconf, key + '@' + defaultLocale) ||
-        nconf.get.call(nconf, key);
+      return nconf.get(key + '@' + lang) ||
+        nconf.get(key + '@' + defaultLocale) ||
+        nconf.get(key);
     }
-    return nconf.get.call(nconf, key);
+    return nconf.get(key);
   },
   set: nconf.set.bind(nconf),
   reset: nconf.reset.bind(nconf)

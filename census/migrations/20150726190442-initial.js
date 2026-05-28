@@ -2,8 +2,6 @@
 
 var fs = require('fs');
 var path = require('path');
-var _ = require('lodash');
-var Promise = require('bluebird');
 var models = require('../models');
 
 module.exports = {
@@ -12,17 +10,15 @@ module.exports = {
       path.join(__dirname, '/initial.sql'), 'utf-8');
     var sqlStatements = initialSchema.split(';');
 
-    return Promise.each(sqlStatements, function(statement) {
-      return models.sequelize.query(statement)
-        .then(function() {
-          // console.log('ran statement');
-        })
-        .catch(console.trace.bind(console));
-    });
+    return sqlStatements.reduce(function(promise, statement) {
+      return promise.then(function() {
+        if (statement.trim()) {
+          return models.sequelize.query(statement);
+        }
+      });
+    }, Promise.resolve());
   },
   down: function(queryInterface, Sequelize) {
-    return queryInterface.dropAllTables()
-      .then(function() {})
-      .catch(console.trace.bind(console));
+    return queryInterface.dropAllTables();
   }
 };

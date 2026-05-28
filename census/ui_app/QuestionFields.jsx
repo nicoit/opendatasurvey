@@ -3,67 +3,27 @@ import _ from 'lodash';
 import * as helpers from './HelperFields.jsx';
 import validators from './validators.js';
 
-// A base Higher-Order Component providing common behaviour for all Question
-// Fields.
 const baseQuestionField = QuestionField => {
-  const BaseQuestionField = React.createClass({
-    propTypes: {
-      visibleProps: React.PropTypes.object.isRequired,
-      value: React.PropTypes.oneOfType([
-        React.PropTypes.string,
-        React.PropTypes.number,
-        React.PropTypes.object,
-        React.PropTypes.array
-      ]).isRequired,
-      commentValue: React.PropTypes.string,
-      currentValue: React.PropTypes.oneOfType([
-        React.PropTypes.string,
-        React.PropTypes.number,
-        React.PropTypes.object,
-        React.PropTypes.array
-      ]),
-      labal: React.PropTypes.string,
-      position: React.PropTypes.number.isRequired,
-      instructions: React.PropTypes.string,
-      placeholder: React.PropTypes.string,
-      config: React.PropTypes.object,
-      context: React.PropTypes.object,
-      readonly: React.PropTypes.bool,
-      validationRules: React.PropTypes.array
-    },
-
-    getInitialState() {
-      return {
+  class BaseQuestionField extends React.Component {
+    constructor(props) {
+      super(props);
+      this.isValid = true;
+      this.validationRules = props.validationRules || [];
+      if (_.has(props, 'config.validation')) {
+        this.validationRules = _.union(this.validationRules,
+                                       props.config.validation);
+      }
+      this.state = {
         validationErrors: []
       };
-    },
-
-    componentWillMount() {
-      this.isValid = true;
-      // A list of rules to apply for this Question.
-      this.validationRules = this.props.validationRules || [];
-      if (_.has(this.props, 'config.validation')) {
-        this.validationRules = _.union(this.validationRules,
-                                       this.props.config.validation);
-      }
-      this.setState({validationErrors: []});
-    },
+      this.validate = this.validate.bind(this);
+    }
 
     validate(value) {
-      /*
-        Run the value through the validation rules specified for this
-        Question, populating the `validationErrors` array and setting
-        `isValid` flag.
-
-        Return the `isValid` value and set the state for validationErrors.
-      */
-      // We want to run validation if there's a value or a value is required.
       if (value || (this.props.visibleProps.enabled &&
                     this.props.visibleProps.visible &&
                     this.props.visibleProps.required)) {
-        // A local copy of the validationRules.
         let validationRules = _.clone(this.validationRules);
-        // Add the 'required' rule if this Question is required.
         if (this.props.visibleProps.required) {
           validationRules.push('required');
         }
@@ -72,8 +32,6 @@ const baseQuestionField = QuestionField => {
         _.each(validationRules, ruleName => {
           if (_.has(validators, ruleName) &&
               !validators[ruleName].rule(value)) {
-            // This value is invalid for the rule, so append the error message
-            // and set isValid to false.
             validationErrors.push(validators[ruleName].message);
             this.isValid = false;
           }
@@ -81,18 +39,11 @@ const baseQuestionField = QuestionField => {
         this.setState({validationErrors: validationErrors});
       }
       return this.isValid;
-    },
+    }
 
     _isSub() {
-      /* Return a boolean to determine if the question should be considered a 'sub-
-         question', based on the value of `position`.
-
-        e.g.
-        `1` would return False
-        `1.1` would return True
-      */
       return (this.props.position % 1 !== 0);
-    },
+    }
 
     getClassValues() {
       let classValue = '';
@@ -102,20 +53,30 @@ const baseQuestionField = QuestionField => {
       if (this.props.position === 1) classValue += 'first ';
       if (this._isSub()) classValue += 'sub ';
       return _.trim(classValue);
-    },
+    }
 
     render() {
-      return <QuestionField getClassValues={this.getClassValues}
+      return <QuestionField getClassValues={this.getClassValues.bind(this)}
                             validate={this.validate}
                             validationErrors={this.state.validationErrors}
                             {...this.props}
                             {...this.state} />;
     }
-  });
+  }
   return BaseQuestionField;
 };
 
-let QuestionFieldText = React.createClass({
+class QuestionFieldTextInner extends React.Component {
+  constructor(props) {
+    super(props);
+    this.handler = this.handler.bind(this);
+  }
+
+  handler(e) {
+    this.props.validate(e.target.value);
+    this.props.onChange(this, e.target.value);
+  }
+
   render() {
     let readOnlyOpts = {};
     if (this.props.readonly) readOnlyOpts.readOnly = 'readonly';
@@ -150,16 +111,23 @@ let QuestionFieldText = React.createClass({
                                 disabled={!this.props.visibleProps.enabled}
                                 readonly={this.props.readonly} />
     </div>);
-  },
+  }
+}
+let QuestionFieldText = baseQuestionField(QuestionFieldTextInner);
+
+class QuestionFieldYesNoInner extends React.Component {
+  constructor(props) {
+    super(props);
+    this.handler = this.handler.bind(this);
+  }
 
   handler(e) {
-    this.props.validate(e.target.value);
-    this.props.onChange(this, e.target.value);
+    if (!this.props.readonly) {
+      this.props.validate(e.target.value);
+      this.props.onChange(this, e.target.value);
+    }
   }
-});
-QuestionFieldText = baseQuestionField(QuestionFieldText);
 
-let QuestionFieldYesNo = React.createClass({
   render() {
     let readOnlyOpts = {};
     if (this.props.readonly) readOnlyOpts.readOnly = 'readonly';
@@ -210,16 +178,9 @@ let QuestionFieldYesNo = React.createClass({
                                 disabled={!this.props.visibleProps.enabled}
                                 readonly={this.props.readonly} />
     </div>);
-  },
-
-  handler(e) {
-    if (!this.props.readonly) {
-      this.props.validate(e.target.value);
-      this.props.onChange(this, e.target.value);
-    }
   }
-});
-QuestionFieldYesNo = baseQuestionField(QuestionFieldYesNo);
+}
+let QuestionFieldYesNo = baseQuestionField(QuestionFieldYesNoInner);
 
 const QuestionFieldLikertOption = props => {
   let readOnlyOpts = {};
@@ -241,7 +202,19 @@ const QuestionFieldLikertOption = props => {
   );
 };
 
-let QuestionFieldLikert = React.createClass({
+class QuestionFieldLikertInner extends React.Component {
+  constructor(props) {
+    super(props);
+    this.handler = this.handler.bind(this);
+  }
+
+  handler(e) {
+    if (!this.props.readonly) {
+      this.props.validate(e.target.value);
+      this.props.onChange(this, e.target.value);
+    }
+  }
+
   render() {
     let options = _.get(this.props.config, 'options', []);
     let scaleOptionNodes = _.map(options, option => {
@@ -280,16 +253,9 @@ let QuestionFieldLikert = React.createClass({
                                 disabled={!this.props.visibleProps.enabled}
                                 readonly={this.props.readonly} />
     </div>);
-  },
-
-  handler(e) {
-    if (!this.props.readonly) {
-      this.props.validate(e.target.value);
-      this.props.onChange(this, e.target.value);
-    }
   }
-});
-QuestionFieldLikert = baseQuestionField(QuestionFieldLikert);
+}
+let QuestionFieldLikert = baseQuestionField(QuestionFieldLikertInner);
 
 const QuestionFieldSourceLine = props => {
   let commonOpts = {
@@ -322,8 +288,15 @@ const QuestionFieldSourceLine = props => {
   );
 };
 
-let QuestionFieldSource = React.createClass({
-  emptySource: {urlValue: '', descValue: ''},
+class QuestionFieldSourceInner extends React.Component {
+  constructor(props) {
+    super(props);
+    this.emptySource = {urlValue: '', descValue: ''};
+    this.currentValue = _.filter(props.currentValue, val =>
+      (val.urlValue || val.descValue));
+    this.currentValue = _.map(this.currentValue, (val, i) =>
+      <ul key={i}><li>{val.urlValue}</li><li>{val.descValue}</li></ul>);
+  }
 
   _getSourceValues() {
     let sourceValues =
@@ -331,16 +304,16 @@ let QuestionFieldSource = React.createClass({
     if (!_.isEqual(_.last(sourceValues), this.emptySource))
       sourceValues.push(_.clone(this.emptySource));
     return sourceValues;
-  },
+  }
 
-  componentWillMount() {
-    // Split the current value object up into a list for display by
-    // helpers.CurrentEntry.
-    this.currentValue = _.filter(this.props.currentValue, val =>
-      (val.urlValue || val.descValue));
-    this.currentValue = _.map(this.currentValue, (val, i) =>
-      <ul key={i}><li>{val.urlValue}</li><li>{val.descValue}</li></ul>);
-  },
+  handler(i, e) {
+    let newSourceValues = this._getSourceValues();
+    newSourceValues[i] = _.assign(newSourceValues[i],
+                                  {[e.target.dataset.key]: e.target.value});
+    newSourceValues = _.reject(newSourceValues, this.emptySource);
+    this.props.validate(newSourceValues);
+    this.props.onChange(this, newSourceValues);
+  }
 
   render() {
     let sourceLines = [];
@@ -353,8 +326,7 @@ let QuestionFieldSource = React.createClass({
                                           descValue={sourceValue.descValue}
                                           onChange={this.handler.bind(this, i)}
                                           disabled={!this.props.visibleProps.enabled}
-                                          readonly={this.props.readonly}
-                                           />;
+                                          readonly={this.props.readonly} />;
       sourceLines.push(node);
     }
     return (<div className={'source question ' + this.props.getClassValues()}>
@@ -383,18 +355,9 @@ let QuestionFieldSource = React.createClass({
                         disabled={!this.props.visibleProps.enabled}
                         readonly={this.props.readonly} />
     </div>);
-  },
-
-  handler(i, e) {
-    let newSourceValues = this._getSourceValues();
-    newSourceValues[i] = _.assign(newSourceValues[i],
-                                  {[e.target.dataset.key]: e.target.value});
-    newSourceValues = _.reject(newSourceValues, this.emptySource);
-    this.props.validate(newSourceValues);
-    this.props.onChange(this, newSourceValues);
   }
-});
-QuestionFieldSource = baseQuestionField(QuestionFieldSource);
+}
+let QuestionFieldSource = baseQuestionField(QuestionFieldSourceInner);
 
 const QuestionFieldMultipleChoiceOption = props => {
   let readOnlyOpts = {};
@@ -436,38 +399,21 @@ const QuestionFieldMultipleChoiceOther = props => {
   return null;
 };
 
-let QuestionFieldMultipleChoice = React.createClass({
-  getDefaultOptionValuesForOptionList(optionList) {
-    return _.map(optionList, option => {
-      return {checked: false, description: option};
-    });
-  },
+class QuestionFieldMultipleChoiceInner extends React.Component {
+  constructor(props) {
+    super(props);
 
-  componentWillMount() {
-    // Set the defaultOptions collection, either from a list of `options` in
-    // the Question's config, or from the context using a key defined in the
-    // Question's config (`optionsContextKey`).
     let defaultOptions = [];
-    if (_.has(this.props.config, 'optionsContextKey')) {
-      // Config directs to get the value from the context for the key set in
-      // `optionsContextKey`.
-      let contextOptions =
-        this.props.context[this.props.config.optionsContextKey];
-      defaultOptions =
-        this.getDefaultOptionValuesForOptionList(contextOptions);
+    if (_.has(props.config, 'optionsContextKey')) {
+      let contextOptions = props.context[props.config.optionsContextKey];
+      defaultOptions = this._getDefaultOptionValuesForOptionList(contextOptions);
     }
-    if (_.has(this.props.config, 'options')) {
-      // Config has a list of options to use directly.
-      defaultOptions =
-        this.getDefaultOptionValuesForOptionList(this.props.config.options);
+    if (_.has(props.config, 'options')) {
+      defaultOptions = this._getDefaultOptionValuesForOptionList(props.config.options);
     }
-    // Merge the defaultOptions with those from the value in props to get the
-    // value store we'll use for the render.
     this.optionValues = defaultOptions;
-    if (this.props.value.length) {
-      // upsert optionValues with the provided props.values based on
-      // `description` key
-      _.each(this.props.value, o => {
+    if (props.value.length) {
+      _.each(props.value, o => {
         const match = _.find(this.optionValues, {description: o.description});
         if (match) {
           const i = _.indexOf(this.optionValues, match);
@@ -477,15 +423,38 @@ let QuestionFieldMultipleChoice = React.createClass({
         }
       });
     }
-    this.orderOptions = _.get(this.props.config, 'orderOptions', false);
-  },
+    this.orderOptions = _.get(props.config, 'orderOptions', false);
+  }
+
+  _getDefaultOptionValuesForOptionList(optionList) {
+    return _.map(optionList, option => {
+      return {checked: false, description: option};
+    });
+  }
+
+  _getAnswerClassNames() {
+    let classNames = 'answer';
+    if (_.get(this.props.config, 'short', false)) {
+      classNames += ' short';
+    }
+    return classNames;
+  }
+
+  handler(i, e) {
+    if (!this.props.readonly) {
+      let newOptionValues = this.optionValues;
+      newOptionValues[i].checked = e.target.checked;
+      newOptionValues = _.reject(newOptionValues, option => !option.checked);
+      this.props.validate(newOptionValues);
+      this.props.onChange(this, newOptionValues);
+    }
+  }
 
   render() {
     if (this.orderOptions) {
       this.optionValues = _.sortBy(this.optionValues, 'description');
     }
     let choices = _.map(this.optionValues, (option, i) => {
-      // i ==> letter, good for the first 26 options!
       let label = String.fromCharCode(97 + i).toUpperCase();
       return <QuestionFieldMultipleChoiceOption key={i}
                                                 id={this.props.id + i}
@@ -532,30 +501,9 @@ let QuestionFieldMultipleChoice = React.createClass({
                                 disabled={!this.props.visibleProps.enabled}
                                 readonly={this.props.readonly} />
     </div>);
-  },
-
-  _getAnswerClassNames() {
-    let classNames = 'answer';
-    if (_.get(this.props.config, 'short', false)) {
-      classNames += ' short';
-    }
-    return classNames;
-  },
-
-  handler(i, e) {
-    if (!this.props.readonly) {
-      let newOptionValues = this.optionValues;
-      newOptionValues[i].checked = e.target.checked;
-
-      // reject all options with `checked: false`
-      newOptionValues = _.reject(newOptionValues, option => !option.checked);
-
-      this.props.validate(newOptionValues);
-      this.props.onChange(this, newOptionValues);
-    }
   }
-});
-QuestionFieldMultipleChoice = baseQuestionField(QuestionFieldMultipleChoice);
+}
+let QuestionFieldMultipleChoice = baseQuestionField(QuestionFieldMultipleChoiceInner);
 
 export {
   QuestionFieldText,

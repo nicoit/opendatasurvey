@@ -26,14 +26,13 @@ module.exports = function(sequelize, DataTypes) {
       {
         fields: ['site']
       }
-    ],
-    classMethods: {
-      associate: function(models) {
-        QuestionSet.hasMany(models.Question, {foreignKey: 'questionsetid'});
-        QuestionSet.hasMany(models.Dataset, {foreignKey: 'questionsetid', onUpdate: 'CASCADE', onDelete: 'SET NULL'});
-      }
-    }
+    ]
   });
+
+  QuestionSet.associate = function(models) {
+    QuestionSet.hasMany(models.Question, {foreignKey: 'questionsetid'});
+    QuestionSet.hasMany(models.Dataset, {foreignKey: 'questionsetid', onUpdate: 'CASCADE', onDelete: 'SET NULL'});
+  };
 
   return QuestionSet;
 };

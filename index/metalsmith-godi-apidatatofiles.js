@@ -70,10 +70,10 @@ function plugin(options) {
         downloadZip.file(`${fileName}.csv`, csvContents);
 
         files[`${baseDir}/${fileName}.json`] = {
-          contents: new Buffer(contents)
+          contents: Buffer.from(contents)
         };
         files[`${baseDir}/${fileName}.csv`] = {
-          contents: new Buffer(csvContents)
+          contents: Buffer.from(csvContents)
         };
       }
     });

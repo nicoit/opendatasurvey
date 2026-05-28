@@ -2,11 +2,10 @@
 
 var _ = require('lodash');
 var moment = require('moment');
-var markedlib = require('marked');
+var {marked: markedParser} = require('marked');
 
-markedlib.setOptions({
-  gfm: true,
-  sanitize: false
+markedParser.setOptions({
+  gfm: true
 });
 
 var find = function(list, args) {
@@ -14,7 +13,7 @@ var find = function(list, args) {
 };
 
 var where = function(list, args) {
-  return _.where(list, args);
+  return _.filter(list, args);
 };
 
 var wordwrap = function(str, width, brk, cut) {
@@ -40,8 +39,8 @@ var rotate = function(str) {
   var split = Math.ceil(parts.length / 2);
 
   if (parts.length > 2) {
-    return _.first(parts, split).join(' ') + '&nbsp;' +
-      _.rest(parts, split).join('&nbsp;');
+    return _.take(parts, split).join(' ') + '&nbsp;' +
+      _.drop(parts, split).join('&nbsp;');
   }
   return str;
 };
@@ -52,9 +51,8 @@ var dateformat = function(str, lang, fmt) {
   return moment(str).locale(lang).format(fmt);
 };
 
-// parse the output as markdown
 var marked = function(str) {
-  return markedlib(str);
+  return markedParser(str);
 };
 
 // split strings into arrays

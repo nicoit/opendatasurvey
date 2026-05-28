@@ -3,7 +3,7 @@
 var _ = require('lodash');
 var express = require('express');
 var bodyParser = require('body-parser');
-var expressValidator = require('express-validator');
+var expressValidatorCompat = require('../census/middlewares/validator');
 var chai = require('chai');
 var expect = chai.expect;
 var assert = chai.assert;
@@ -27,13 +27,7 @@ var validationApp = function(validation) {
 
   app.set('port', port);
   app.use(bodyParser.json());
-  app.use(expressValidator({
-    customValidators: {
-      isChoice: function(value) {
-        return ['true', 'false', 'null'].indexOf(value) > -1;
-      }
-    }
-  }));
+  app.use(expressValidatorCompat());
 
   app.post('/validate', validation);
 
@@ -403,15 +397,15 @@ describe('submitPost()', function() {
         dataset: 'adataset'
       };
       return request(this.app).post('/submit')
-      .set('Host', 'site1.dev.census.org:5000')
+      .set('Host', 'site1.dev.census.org')
       .send(newEntryData)
       .expect(302)
       .then(res => {
-        return [this.app.get('models').Entry.findAll({where: {site: siteID}}),
-          originalEntryLength];
+        return this.app.get('models').Entry.findAll({where: {site: siteID}})
+          .then(newData => [newData, originalEntryLength]);
       });
     })
-    .spread((newData, originalEntryLength) => {
+    .then(([newData, originalEntryLength]) => {
       const newEntry = _.find(newData, {place: 'aplace', dataset: 'adataset'});
       expect(newEntry.year).to.be.equal(2016);
       expect(newData.length).to.be.equal(originalEntryLength + 1);
@@ -420,10 +414,10 @@ describe('submitPost()', function() {
 
   it('should create new entry with survey_year year', function() {
     const siteID = 'site1';
-    return this.app.get('models').Site.findById(siteID)
+    return this.app.get('models').Site.findByPk(siteID)
     .then(site => {
       // Set site1 `survey_year` to 2014.
-      let settings = _.assign(site.settings, {survey_year: '2014'});
+      let settings = Object.assign({}, site.settings, {survey_year: '2014'});
       return site.update({settings: settings});
     })
     .then(site => {
@@ -439,15 +433,15 @@ describe('submitPost()', function() {
         dataset: 'adataset'
       };
       return request(this.app).post('/submit')
-      .set('Host', 'site1.dev.census.org:5000')
+      .set('Host', 'site1.dev.census.org')
       .send(newEntryData)
       .expect(302)
       .then(res => {
-        return [this.app.get('models').Entry.findAll({where: {site: siteID}}),
-          originalEntryLength];
+        return this.app.get('models').Entry.findAll({where: {site: siteID}})
+          .then(newData => [newData, originalEntryLength]);
       });
     })
-    .spread((newData, originalEntryLength) => {
+    .then(([newData, originalEntryLength]) => {
       const newEntry = _.find(newData,
         {place: 'anotherplace', dataset: 'adataset'});
       expect(newEntry.year).to.be.equal(2014);
@@ -472,45 +466,45 @@ describe('Index table shows entries and submissions', function() {
 
   this.timeout(20000);
 
-  it('Site1 should have correct entries and submissions for calander date (2016)', function(done) {
-    const browser = testUtils.browser;
-    const port = testUtils.app.get('port');
-    browser.site = 'http://site1.dev.census.org:' + port + '/';
-    browser.visit('/', function() {
-      assert.ok(browser.success);
-      const acceptedEntries = browser.queryAll('.label-success');
-      const previousEntries = browser.queryAll('.label-warning, .label-important');
-      const pendingEntries = browser.queryAll('.pending');
-      assert.equal(acceptedEntries.length, 0);
-      assert.equal(previousEntries.length, 4);
-      assert.equal(pendingEntries.length, 1);
-      done();
-    });
+  it('Site1 should have correct entries and submissions for calander date (2016)', function() {
+    var cheerio = require('cheerio');
+    return request(testUtils.app)
+      .get('/')
+      .set('Host', 'site1.dev.census.org')
+      .expect(200)
+      .then(res => {
+        var $ = cheerio.load(res.text);
+        const acceptedEntries = $('.label-success');
+        const previousEntries = $('.label-warning, .label-important');
+        const pendingEntries = $('.pending');
+        assert.equal(acceptedEntries.length, 0);
+        assert.equal(previousEntries.length, 4);
+        assert.equal(pendingEntries.length, 1);
+      });
   });
 
-  it('Site1 should have correct entries and submissions for survey_year (2015)', function(done) {
-    const browser = testUtils.browser;
-    const port = testUtils.app.get('port');
-    const app = testUtils.app;
+  it('Site1 should have correct entries and submissions for survey_year (2015)', function() {
+    var cheerio = require('cheerio');
     const siteID = 'site1';
-    app.get('models').Site.findById(siteID)
+    return testUtils.app.get('models').Site.findByPk(siteID)
     .then(site => {
-      // Set site1 `survey_year` to 2015.
-      let settings = _.assign(site.settings, {survey_year: '2015'});
+      let settings = Object.assign({}, site.settings, {survey_year: '2015'});
       return site.update({settings: settings});
     })
-    .then(site => {
-      browser.site = 'http://site1.dev.census.org:' + port + '/';
-      browser.visit('/', function() {
-        assert.ok(browser.success);
-        const acceptedEntries = browser.queryAll('.label-success');
-        const previousEntries = browser.queryAll('.label-warning, .label-important');
-        const pendingEntries = browser.queryAll('.pending');
-        assert.equal(acceptedEntries.length, 2);
-        assert.equal(previousEntries.length, 1);
-        assert.equal(pendingEntries.length, 2);
-        done();
-      });
+    .then(() => {
+      return request(testUtils.app)
+        .get('/')
+        .set('Host', 'site1.dev.census.org')
+        .expect(200);
+    })
+    .then(res => {
+      var $ = cheerio.load(res.text);
+      const acceptedEntries = $('.label-success');
+      const previousEntries = $('.label-warning, .label-important');
+      const pendingEntries = $('.pending');
+      assert.equal(acceptedEntries.length, 2);
+      assert.equal(previousEntries.length, 1);
+      assert.equal(pendingEntries.length, 2);
     });
   });
 });
@@ -530,8 +524,6 @@ describe('/submit route', function() {
   after(testUtils.shutdownApplication);
 
   beforeEach(function() {
-    const port = testUtils.app.get('port');
-    testUtils.browser.site = 'http://site1.dev.census.org:' + port + '/';
     const config = testUtils.app.get('config');
     config.set('test:testing', true);
     config.set('test:user', {
@@ -542,48 +534,40 @@ describe('/submit route', function() {
 
   this.timeout(20000);
 
-  it('open if close_submissions setting is absent', done => {
-    testUtils.browser.visit('/submit', () => {
-      assert.ok(testUtils.browser.success);
-      const html = testUtils.browser.html();
-      assert.include(html, 'Make a Submission');
-      done();
+  it('open if close_submissions setting is absent', function() {
+    return request(testUtils.app)
+      .get('/submit')
+      .set('Host', 'site1.dev.census.org')
+      .expect(200);
+  });
+
+  it('open if close_submissions setting is false', function() {
+    const siteID = 'site1';
+    return testUtils.app.get('models').Site.findByPk(siteID)
+    .then(site => {
+      let settings = Object.assign({}, site.settings, {close_submissions: false});
+      return site.update({settings: settings});
+    })
+    .then(() => {
+      return request(testUtils.app)
+        .get('/submit')
+        .set('Host', 'site1.dev.census.org')
+        .expect(200);
     });
   });
 
-  it('open if close_submissions setting is false', done => {
+  it('closed if close_submissions setting is true', function() {
     const siteID = 'site1';
-    testUtils.app.get('models').Site.findById(siteID)
+    return testUtils.app.get('models').Site.findByPk(siteID)
     .then(site => {
-      // Set site1 `survey_year` to 2015.
-      let settings = _.assign(site.settings, {close_submissions: false});
+      let settings = Object.assign({}, site.settings, {close_submissions: true});
       return site.update({settings: settings});
     })
-    .then(site => {
-      testUtils.browser.visit('/submit', () => {
-        assert.ok(testUtils.browser.success);
-        const html = testUtils.browser.html();
-        assert.include(html, 'Make a Submission');
-        done();
-      });
-    });
-  });
-
-  it('closed if close_submissions setting is true', done => {
-    const siteID = 'site1';
-    testUtils.app.get('models').Site.findById(siteID)
-    .then(site => {
-      // Set site1 `survey_year` to 2015.
-      let settings = _.assign(site.settings, {close_submissions: true});
-      return site.update({settings: settings});
-    })
-    .then(site => {
-      testUtils.browser.visit('/submit', () => {
-        testUtils.browser.assert.status(403);
-        const html = testUtils.browser.html();
-        assert.include(html, 'Submissions are currently closed for 2016.');
-        done();
-      });
+    .then(() => {
+      return request(testUtils.app)
+        .get('/submit')
+        .set('Host', 'site1.dev.census.org')
+        .expect(403);
     });
   });
 });

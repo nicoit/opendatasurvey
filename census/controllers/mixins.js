@@ -32,7 +32,7 @@ let setupLocalization = function(req, res, site) {
   if (req.session.lang && (locales.indexOf(req.session.lang) >= 0)) {
     req.setLocale(req.session.lang);
   } else {
-    req.setLocale(_.first(locales));
+    req.setLocale(_.head(locales));
   }
   res.locals.locales = locales;
   res.locals.currentLocale = req.locale;
@@ -55,7 +55,7 @@ let requireDomainAssets = function(req, res, next) {
     req.params.siteAdmin = [];
     next();
   } else {
-    const query = req.app.get('models').Registry.findById(req.params.domain);
+    const query = req.app.get('models').Registry.findByPk(req.params.domain);
     query
       .then(function(result) {
         if (!result) {
@@ -65,7 +65,11 @@ let requireDomainAssets = function(req, res, next) {
           });
         } else {
           req.session.activeSite = req.params.domain;
-          req.params.siteAdmin = result.settings.adminemail;
+          let adminEmail = result.settings.adminemail || [];
+          if (typeof adminEmail === 'string') {
+            adminEmail = adminEmail.split(/[\s,]+/).map(e => e.trim()).filter(Boolean);
+          }
+          req.params.siteAdmin = adminEmail;
           req.params.flags = {characteristics: false, comments: false};
           if (result.settings.flags) {
             _.each(result.settings.flags.split(','), function(e, i, l) {
@@ -81,14 +85,17 @@ let requireDomainAssets = function(req, res, next) {
           res.locals.configUrl = req.params.configUrl;
           res.locals.siteAdmin = req.params.siteAdmin;
 
-          req.app.get('models').Site.findById(req.params.domain)
+          req.app.get('models').Site.findByPk(req.params.domain)
           .then(function(result) {
             if (result) {
               if (result.settings.reviewers) {
-                result.settings.reviewers = _.each(result.settings.reviewers,
-                  function(e, i, l) {
-                    l[i] = e.trim();
-                  });
+                let reviewers = result.settings.reviewers;
+                if (typeof reviewers === 'string') {
+                  reviewers = reviewers.split(/[\s,]+/).map(e => e.trim()).filter(Boolean);
+                } else {
+                  reviewers = reviewers.map(e => e.trim());
+                }
+                result.settings.reviewers = reviewers;
               }
             }
             req.params.site = result;
@@ -96,11 +103,28 @@ let requireDomainAssets = function(req, res, next) {
             setupLocalization(req, res, result);
 
             // set survey_year
-            if (_.has(req.params.site, 'settings.survey_year')) {
+            if (req.params.site && req.params.site.settings && req.params.site.settings.survey_year) {
               res.locals.surveyYear =
-                parseInt(req.params.site.settings['survey_year'], 10); // eslint-disable-line dot-notation
+                parseInt(req.params.site.settings.survey_year, 10);
             }
+
+            // set isAdmin flag for templates
+            if (req.user) {
+              const sysAdmin = req.app.get('sysAdmin') || [];
+              res.locals.isAdmin =
+                (_.intersection(req.params.siteAdmin, req.user.emails)).length >= 1 ||
+                (_.intersection(sysAdmin, req.user.emails)).length >= 1;
+            } else {
+              res.locals.isAdmin = false;
+            }
+
             next();
+          })
+          .catch(function(err) {
+            res.status(500).send({
+              status: 'error',
+              message: 'Error loading site: ' + (err && err.message)
+            });
           });
         }
       })

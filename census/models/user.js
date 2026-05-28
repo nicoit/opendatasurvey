@@ -1,9 +1,9 @@
 'use strict';
 
-var bcrypt = require('bcrypt');
+const bcrypt = require('bcrypt');
 
 module.exports = function(sequelize, DataTypes) {
-  var User = sequelize.define('User', {
+  const User = sequelize.define('User', {
     id: {
       type: DataTypes.UUID,
       defaultValue: DataTypes.UUIDV4,
@@ -13,9 +13,6 @@ module.exports = function(sequelize, DataTypes) {
     },
     emails: {
       type: DataTypes.ARRAY(DataTypes.STRING),
-      validate: {
-        isEmail: true
-      },
       allowNull: false
     },
     providers: {
@@ -43,27 +40,25 @@ module.exports = function(sequelize, DataTypes) {
       type: DataTypes.STRING
     }
   }, {
-    instanceMethods: {
-      setPassword: function(password) {
-        var salt = bcrypt.genSaltSync(8);
-
-        this.authenticationHash = bcrypt.hashSync(password, salt);
-        this.authenticationSalt = salt;
-      },
-      fullName: function() {
-        if (this.firstName === this.lastName) {
-          return 'F'.replace('F', this.firstName || '');
-        }
-        return 'F L'.replace('F', this.firstName || '')
-          .replace('L', this.lastName || '');
-      },
-      isAnonymous: function() {
-        return this.firstName === 'anonymous' && this.lastName === 'anonymous';
-      }
-
-    },
     tableName: 'user'
   });
+
+  User.prototype.setPassword = function(password) {
+    const salt = bcrypt.genSaltSync(8);
+    this.authenticationHash = bcrypt.hashSync(password, salt);
+    this.authenticationSalt = salt;
+  };
+
+  User.prototype.fullName = function() {
+    if (this.firstName === this.lastName) {
+      return (this.firstName || '');
+    }
+    return ((this.firstName || '') + ' ' + (this.lastName || '')).trim();
+  };
+
+  User.prototype.isAnonymous = function() {
+    return this.firstName === 'anonymous' && this.lastName === 'anonymous';
+  };
 
   return User;
 };

@@ -3,7 +3,6 @@
 const path = require('path');
 
 const _ = require('lodash');
-const AWS = require('aws-sdk');
 const commandLineArgs = require('command-line-args');
 const getUsage = require('command-line-usage');
 const Metalsmith = require('metalsmith');
@@ -16,9 +15,10 @@ const debug = require('debug')('metalsmith-godi-generate');
 const timer = require('metalsmith-timer');
 const ignore = require('metalsmith-ignore');
 const paths = require('metalsmith-paths');
-const s3 = require('metalsmith-s3');
 const msIf = require('metalsmith-if');
-const request = require('metalsmith-request');
+const request = require('./metalsmith-request');
+const s3 = require('./metalsmith-s3');
+const jsonToFiles = require('./metalsmith-json-to-files');
 
 const templateFilters = require('../census/filters');
 const nunjucks = require('nunjucks');
@@ -27,10 +27,9 @@ const i18n = require('i18n-abide');
 const godiGetData = require('./metalsmith-godi-getdata');
 const godiApiDataToFiles = require('./metalsmith-godi-apidatatofiles');
 const godiDataFiles = require('./metalsmith-godi-updatedatafiles');
-const godiIndexSettings = require('./metalsmith-godi-indexsettings'); // Add data from Index settings.
+const godiIndexSettings = require('./metalsmith-godi-indexsettings');
 const godiStripBuild = require('./metalsmith-godi-stripbuild');
 const godiEnsureBucket = require('./metalsmith-godi-ensurebucket');
-const jsonToFiles = require('metalsmith-json-to-files');
 
 const templatePath = path.join(__dirname, '../census/views/');
 
@@ -38,14 +37,14 @@ const templatePath = path.join(__dirname, '../census/views/');
 const usageSections = [
   {
     header: 'Index website generator',
-    content: 'Generate a static Open Data Index website from Survey data for the provided [italic]{site}.'
+    content: 'Generate a static Open Data Index website from Survey data for the provided site.'
   },
   {
     header: 'Synopsis',
     content: [
-      '$ generate_index example-site [bold]{--year=2016} [bold]{--local} [[bold]{--clean}] [[bold]{--static}]',
-      '$ generate_index example-site [bold]{--year=2016} [bold]{--deploy}',
-      '$ generate_index [bold]{--help}'
+      '$ generate_index example-site --year=2016 --local [--clean] [--static]',
+      '$ generate_index example-site --year=2016 --deploy',
+      '$ generate_index --help'
     ]
   },
   {
@@ -53,14 +52,14 @@ const usageSections = [
     optionList: [
       {
         name: 'site',
-        typeLabel: '[underline]{string}',
+        typeLabel: '{underline string}',
         defaultOption: true,
         description: 'Name of the site to generate.'
       },
       {
         name: 'year',
         alias: 'y',
-        typeLabel: '[underline]{YYYY}',
+        typeLabel: '{underline YYYY}',
         description: 'Survey year to generate.'
       },
       {
@@ -111,12 +110,13 @@ const optionDefinitions = [
 const options = commandLineArgs(optionDefinitions);
 
 // Usage validation
+if (options.help) {
+  console.log(usage);
+  process.exit(0);
+}
 if ((options.local && options.deploy) || (!options.local && !options.deploy)) {
   console.error('Please provide either --local OR --deploy options.');
   process.exit(1);
-} else if (options.help) {
-  console.log(usage);
-  process.exit(0);
 }
 if (!options.site) {
   console.error('Please provide a site to build.');
@@ -139,20 +139,11 @@ _.each(templateFilters, function(value, key, list) {
   njEnv.addFilter(key, value);
 });
 
-// Set up AWS creds
+// AWS SDK v3 uses standard credential chain (env vars, ~/.aws/credentials, IAM role)
 if (options.deploy &&
     !process.env.AWS_ACCESS_KEY_ID &&
     !process.env.AWS_SECRET_ACCESS_KEY) {
-  debug('No AWS credentials in env, attempting from settings file.');
-  try {
-    AWS.config.loadFromPath(
-      path.join(path.dirname(__dirname), '/settings_index.json'));
-  } catch (err) {
-    if (err.code === 'ENOENT') {
-      console.error('Could not load AWS credentials. Please check env or settings_index.json.');
-    }
-    process.exit(1);
-  }
+  debug('No AWS credentials in env. SDK v3 will use default credential chain.');
 }
 
 // Suffix to append to index subdomain. Useful to differentiate between

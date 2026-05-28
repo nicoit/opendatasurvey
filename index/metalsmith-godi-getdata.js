@@ -1,7 +1,6 @@
 'use strict';
 
 const _ = require('lodash');
-const Promise = require('bluebird');
 
 const debug = require('debug')('metalsmith-godi-getdata');
 
@@ -32,7 +31,7 @@ function plugin(options) {
 
   return (files, metalsmith, done) => {
     // Get all the data for the site and year.
-    models.Site.findById(options.domain)
+    models.Site.findByPk(options.domain)
     .then(site => {
       // Validate that there's a site and site.indexSettings
       if (site) {

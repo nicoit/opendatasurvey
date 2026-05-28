@@ -1,101 +1,60 @@
 'use strict';
 
-const _ = require('lodash');
-const AWS = require('aws-sdk');
-const Promise = require('bluebird');
+const {
+  S3Client,
+  HeadBucketCommand,
+  CreateBucketCommand,
+  GetBucketWebsiteCommand,
+  PutBucketWebsiteCommand,
+  PutBucketPolicyCommand
+} = require('@aws-sdk/client-s3');
 
 const debug = require('debug')('metalsmith-godi-ensurebucket');
 
 module.exports = plugin;
 
-/**
- * GODI Metalsmith plugin that ensures the passed bucketname exists.
- *
- * @return {Function}
- */
+const client = new S3Client({});
 
-let ensureBucket = function(bucketName) {
-  /*
-    Ensure a bucket exists with name `bucketName`.
-  */
+async function ensureBucket(bucketName) {
+  try {
+    await client.send(new HeadBucketCommand({Bucket: bucketName}));
+    debug('Bucket \'' + bucketName + '\' exists.');
+  } catch (err) {
+    if (err.name === 'NotFound' || err.$metadata?.httpStatusCode === 404) {
+      await client.send(new CreateBucketCommand({
+        Bucket: bucketName,
+        ACL: 'public-read'
+      }));
+      debug('Created bucket: ' + bucketName);
+    } else {
+      throw err;
+    }
+  }
+}
 
-  const s3 = new AWS.S3({apiVersion: '2006-03-01'});
-  const params = {Bucket: bucketName};
+async function ensureWebsite(bucketName) {
+  try {
+    await client.send(new GetBucketWebsiteCommand({Bucket: bucketName}));
+    debug('Bucket has website configuration.');
+  } catch (err) {
+    if (err.name === 'NoSuchWebsiteConfiguration' ||
+        err.Code === 'NoSuchWebsiteConfiguration') {
+      debug('No website configured for bucket. Attempting to add one.');
+      await client.send(new PutBucketWebsiteCommand({
+        Bucket: bucketName,
+        WebsiteConfiguration: {
+          ErrorDocument: {Key: '404.html'},
+          IndexDocument: {Suffix: 'index.html'}
+        }
+      }));
+      debug('Added Website configuration for bucket, ' + bucketName);
+    } else {
+      throw err;
+    }
+  }
+}
 
-  return new Promise((res, rej) => {
-    s3.headBucket(params).promise()
-    .then(data => {
-      debug('Bucket \'' + bucketName + '\' exists.');
-      res(data);
-    })
-    .catch(err => {
-      if (err.code === 'NotFound') {
-        // create the bucket here.
-        const createParams = _.clone(params);
-        params.ACL = 'public-read';
-        s3.createBucket(createParams).promise()
-        .then(data => {
-          debug('Created bucket: ' + bucketName);
-          res(data);
-        })
-        .catch(err => {
-          rej(err);
-        });
-      } else {
-        rej(err);
-      }
-    });
-  });
-};
-
-let ensureWebsite = function(bucketName) {
-  /*
-    Ensure the bucket with name `bucketName` is set up as a static website.
-  */
-
-  const s3 = new AWS.S3({apiVersion: '2006-03-01'});
-  const params = {Bucket: bucketName};
-
-  return new Promise((res, rej) => {
-    s3.getBucketWebsite(params).promise()
-    .then(data => {
-      debug('Bucket has website configuration.');
-      res(data);
-    })
-    .catch(err => {
-      if (err.code === 'NoSuchWebsiteConfiguration') {
-        debug('No website configured for bucket. Attempting to add one.');
-        const createParams = _.clone(params);
-        createParams.WebsiteConfiguration = {
-          ErrorDocument: {
-            Key: '404.html'
-          },
-          IndexDocument: {
-            Suffix: 'index.html'
-          }
-        };
-        s3.putBucketWebsite(createParams).promise()
-        .then(data => {
-          debug('Added Website configuration for bucket, ' + bucketName);
-          res(data);
-        })
-        .catch(err => rej(err));
-      } else {
-        rej(err);
-      }
-    });
-  });
-};
-
-let ensurePermissions = function(bucketName) {
-  /*
-    Ensure bucketName has appropriate permissions to be viewed as a static
-    website.
-  */
-  const s3 = new AWS.S3({apiVersion: '2006-03-01'});
-  const params = {
-    Bucket: bucketName
-  };
+async function ensurePermissions(bucketName) {
   const policy = {
     Statement: {
       Sid: 'AddPublicReadPermissions',
@@ -105,30 +64,20 @@ let ensurePermissions = function(bucketName) {
       Resource: 'arn:aws:s3:::' + bucketName + '/*'
     }
   };
-  params.Policy = JSON.stringify(policy);
 
-  return new Promise((res, rej) => {
-    s3.putBucketPolicy(params).promise()
-    .then(data => {
-      debug('Added Public Read Policy to bucket, ' + bucketName);
-      res(data);
-    })
-    .catch(err => {
-      rej(err);
-    });
-  });
-};
+  await client.send(new PutBucketPolicyCommand({
+    Bucket: bucketName,
+    Policy: JSON.stringify(policy)
+  }));
+  debug('Added Public Read Policy to bucket, ' + bucketName);
+}
 
 function plugin(options) {
   return (files, metalsmith, done) => {
     ensureBucket(options.bucketName)
-    .then(data => {
-      return ensureWebsite(options.bucketName);
-    })
-    .then(data => {
-      return ensurePermissions(options.bucketName);
-    })
-    .then(data => done())
-    .catch(err => done(err));
+      .then(() => ensureWebsite(options.bucketName))
+      .then(() => ensurePermissions(options.bucketName))
+      .then(() => done())
+      .catch(err => done(err));
   };
 }

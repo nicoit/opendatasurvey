@@ -1,7 +1,6 @@
 'use strict';
 
 const _ = require('lodash');
-const Promise = require('bluebird');
 
 var loadData = function(promises) {
   return Promise.all(_.map(promises, function(V, K) {
@@ -11,7 +10,7 @@ var loadData = function(promises) {
       });
     });
   })).then(function(V) {
-    return _.object(V);
+    return _.fromPairs(V);
   }).catch(console.trace.bind(console));
 };
 
