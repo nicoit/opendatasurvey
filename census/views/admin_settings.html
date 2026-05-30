@@ -1,0 +1,327 @@
+{% extends 'base.html' %}
+
+{% block title %}
+{{ gettext('Site Settings') }}
+{% endblock %}
+
+{% block content %}
+<div class="container" id="settings-editor-app">
+  <h1>{{ gettext('Site Settings') }}</h1>
+  <p class="text-muted">Configuración general del sitio. Los cambios se aplican inmediatamente al guardar.</p>
+
+  <div class="row">
+    <div class="col-md-8">
+      <form id="settings-form">
+
+        <div class="panel panel-default">
+          <div class="panel-heading"><strong><i class="fa fa-cog"></i> General</strong></div>
+          <div class="panel-body">
+            <div class="form-group">
+              <label>Título del sitio</label>
+              <input type="text" class="form-control" id="s-title" placeholder="Índice de Datos Abiertos de...">
+            </div>
+            <div class="form-group">
+              <label>Título corto</label>
+              <input type="text" class="form-control" id="s-title_short" placeholder="IDG Argentina">
+            </div>
+            <div class="row">
+              <div class="col-sm-4">
+                <div class="form-group">
+                  <label>Año de la encuesta</label>
+                  <input type="number" class="form-control" id="s-survey_year" min="2013" max="2030">
+                </div>
+              </div>
+              <div class="col-sm-4">
+                <div class="form-group">
+                  <label>Locales <small class="text-muted">(separados por espacio)</small></label>
+                  <input type="text" class="form-control" id="s-locale" placeholder="es en">
+                </div>
+              </div>
+              <div class="col-sm-4">
+                <div class="form-group">
+                  <label>Google Analytics</label>
+                  <input type="text" class="form-control" id="s-google_analytics_key" placeholder="UA-XXXXX-X">
+                </div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-6">
+                <div class="checkbox">
+                  <label><input type="checkbox" id="s-close_submissions"> Cerrar envíos</label>
+                  <p class="help-block" style="font-size:11px;">Desactiva el formulario de envío para usuarios.</p>
+                </div>
+              </div>
+              <div class="col-sm-6">
+                <div class="checkbox">
+                  <label><input type="checkbox" id="s-approve_first_submission"> Aprobar primer envío automáticamente</label>
+                  <p class="help-block" style="font-size:11px;">Si no hay entry previa, el primer envío se aprueba sin revisión.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel panel-default">
+          <div class="panel-heading"><strong><i class="fa fa-users"></i> Revisores</strong></div>
+          <div class="panel-body">
+            <div class="form-group">
+              <label>Revisores del sitio <small class="text-muted">(emails, uno por línea)</small></label>
+              <textarea class="form-control" id="s-reviewers" rows="3" placeholder="reviewer1@email.com&#10;reviewer2@email.com"></textarea>
+              <p class="help-block" style="font-size:11px;">Estos usuarios pueden aprobar/rechazar envíos en todos los datasets.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel panel-default">
+          <div class="panel-heading"><strong><i class="fa fa-link"></i> URLs de datos</strong></div>
+          <div class="panel-body">
+            <div class="form-group">
+              <label>URL de Places (CSV)</label>
+              <input type="text" class="form-control" id="s-places" placeholder="https://docs.google.com/spreadsheets/d/.../export?format=csv&gid=...">
+            </div>
+            <div class="form-group">
+              <label>URL de Datasets (CSV)</label>
+              <input type="text" class="form-control" id="s-datasets" placeholder="https://docs.google.com/spreadsheets/d/.../export?format=csv&gid=...">
+            </div>
+            <div class="form-group">
+              <label>URL de QuestionSet (CSV)</label>
+              <input type="text" class="form-control" id="s-question_set_url" placeholder="https://docs.google.com/spreadsheets/d/.../export?format=csv&gid=...">
+            </div>
+          </div>
+        </div>
+
+        <div class="panel panel-default">
+          <div class="panel-heading"><strong><i class="fa fa-paint-brush"></i> Apariencia</strong></div>
+          <div class="panel-body">
+            <div class="form-group">
+              <label>Logo del navbar <small class="text-muted">(URL de imagen)</small></label>
+              <input type="text" class="form-control" id="s-navbar_logo" placeholder="https://...">
+              <div id="logo-preview" style="margin-top:6px;"></div>
+            </div>
+            <div class="form-group">
+              <label>Banner de texto <small class="text-muted">(se muestra arriba del contenido, vacío = sin banner)</small></label>
+              <input type="text" class="form-control" id="s-banner_text" placeholder="Este sitio está en construcción">
+            </div>
+            <div class="form-group">
+              <label>CSS personalizado</label>
+              <textarea class="form-control" id="s-custom_css" rows="4" placeholder=".header { background: #123; }" style="font-family:monospace; font-size:12px;"></textarea>
+            </div>
+            <div class="form-group">
+              <label>Footer personalizado <small class="text-muted">(HTML)</small></label>
+              <textarea class="form-control" id="s-custom_footer" rows="3" placeholder="<p>© 2025 Mi Organización</p>"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel panel-default">
+          <div class="panel-heading">
+            <strong><i class="fa fa-file-text"></i> Páginas de contenido</strong>
+            <small class="text-muted">(HTML/Markdown renderizado)</small>
+          </div>
+          <div class="panel-body">
+            <ul class="nav nav-tabs" style="margin-bottom:10px;">
+              <li class="active"><a href="#" data-page="overview_page">Overview</a></li>
+              <li><a href="#" data-page="about_page">About</a></li>
+              <li><a href="#" data-page="faq_page">FAQ</a></li>
+              <li><a href="#" data-page="contribute_page">Contribuir</a></li>
+              <li><a href="#" data-page="methodology_page">Metodología</a></li>
+              <li><a href="#" data-page="submit_page">Submit</a></li>
+            </ul>
+            <textarea class="form-control" id="s-page-content" rows="10" style="font-family:monospace; font-size:12px;"></textarea>
+            <input type="hidden" id="s-page-current" value="overview_page">
+          </div>
+        </div>
+
+        <div class="row" style="margin-bottom:30px;">
+          <div class="col-md-12">
+            <button type="button" class="btn btn-primary btn-lg" id="btn-save"><i class="fa fa-save"></i> Guardar configuración</button>
+            <span id="save-status" style="margin-left:15px; font-size:14px;"></span>
+          </div>
+        </div>
+
+      </form>
+    </div>
+
+    <div class="col-md-4">
+      <div class="panel panel-default">
+        <div class="panel-heading"><strong><i class="fa fa-info-circle"></i> Referencia</strong></div>
+        <div class="panel-body" style="font-size:11px;">
+          <dl>
+            <dt>title</dt><dd>Título completo, aparece en &lt;title&gt; y header.</dd>
+            <dt>title_short</dt><dd>Versión corta para breadcrumbs y meta tags.</dd>
+            <dt>survey_year</dt><dd>Año activo de la encuesta. Determina qué entries se muestran por defecto.</dd>
+            <dt>locale</dt><dd>Idiomas disponibles (ej: "es en"). El primero es el default.</dd>
+            <dt>close_submissions</dt><dd>Si es TRUE, no se pueden enviar entries nuevas.</dd>
+            <dt>approve_first_submission</dt><dd>Si es TRUE, el primer envío para un place/dataset se aprueba automáticamente.</dd>
+            <dt>reviewers</dt><dd>Emails con permiso de aprobar/rechazar envíos globalmente.</dd>
+            <dt>places / datasets</dt><dd>URLs de los CSV fuente. Se usan al hacer "Reload" desde el admin.</dd>
+            <dt>question_set_url</dt><dd>URL del CSV de QuestionSet por defecto (para datasets que no definan el suyo).</dd>
+            <dt>navbar_logo</dt><dd>URL de la imagen del logo en la barra de navegación.</dd>
+            <dt>custom_css</dt><dd>CSS inyectado en el &lt;head&gt; de todas las páginas del sitio.</dd>
+            <dt>custom_footer</dt><dd>HTML que se agrega al final del body.</dd>
+            <dt>banner_text</dt><dd>Texto de aviso que se muestra en un banner arriba del contenido.</dd>
+            <dt>google_analytics_key</dt><dd>ID de tracking de Google Analytics (UA-XXXXX).</dd>
+            <dt>Páginas</dt><dd>Contenido HTML de las páginas estáticas (about, FAQ, etc.).</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="panel panel-warning">
+        <div class="panel-heading"><strong><i class="fa fa-exclamation-triangle"></i> Cuidado</strong></div>
+        <div class="panel-body" style="font-size:11px;">
+          Los cambios se guardan directamente en la base de datos. Si hacés "Reload Config" desde el admin principal, estos valores se sobreescriben con lo que venga del Google Sheet.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var siteSettings = {{ settings | dump | safe }};
+var siteId = '{{ site.id }}';
+</script>
+
+<script>
+(function() {
+  var pageContents = {};
+  var pageKeys = ['overview_page', 'about_page', 'faq_page', 'contribute_page', 'methodology_page', 'submit_page'];
+
+  function init() {
+    populateForm();
+    document.getElementById('btn-save').addEventListener('click', saveSettings);
+
+    document.getElementById('s-navbar_logo').addEventListener('input', function() {
+      var val = this.value.trim();
+      var preview = document.getElementById('logo-preview');
+      if (val) {
+        preview.innerHTML = '<img src="' + esc(val) + '" style="max-height:40px;" onerror="this.style.display=\'none\'">';
+      } else {
+        preview.innerHTML = '';
+      }
+    });
+
+    document.querySelectorAll('[data-page]').forEach(function(tab) {
+      tab.addEventListener('click', function(e) {
+        e.preventDefault();
+        switchPage(this.getAttribute('data-page'));
+      });
+    });
+  }
+
+  function populateForm() {
+    document.getElementById('s-title').value = siteSettings.title || '';
+    document.getElementById('s-title_short').value = siteSettings.title_short || '';
+    document.getElementById('s-survey_year').value = siteSettings.survey_year || new Date().getFullYear();
+    document.getElementById('s-locale').value = siteSettings.locale || 'es';
+    document.getElementById('s-google_analytics_key').value = siteSettings.google_analytics_key || '';
+    document.getElementById('s-close_submissions').checked = toBool(siteSettings.close_submissions);
+    document.getElementById('s-approve_first_submission').checked = toBool(siteSettings.approve_first_submission);
+
+    var reviewers = siteSettings.reviewers || '';
+    if (Array.isArray(reviewers)) reviewers = reviewers.join('\n');
+    document.getElementById('s-reviewers').value = reviewers;
+
+    document.getElementById('s-places').value = siteSettings.places || '';
+    document.getElementById('s-datasets').value = siteSettings.datasets || '';
+    document.getElementById('s-question_set_url').value = siteSettings.question_set_url || '';
+
+    document.getElementById('s-navbar_logo').value = siteSettings.navbar_logo || '';
+    document.getElementById('s-banner_text').value = siteSettings.banner_text || '';
+    document.getElementById('s-custom_css').value = siteSettings.custom_css || '';
+    document.getElementById('s-custom_footer').value = siteSettings.custom_footer || '';
+
+    pageKeys.forEach(function(key) {
+      pageContents[key] = siteSettings[key] || '';
+    });
+    switchPage('overview_page');
+
+    document.getElementById('s-navbar_logo').dispatchEvent(new Event('input'));
+  }
+
+  function switchPage(key) {
+    var current = document.getElementById('s-page-current').value;
+    pageContents[current] = document.getElementById('s-page-content').value;
+
+    document.getElementById('s-page-current').value = key;
+    document.getElementById('s-page-content').value = pageContents[key] || '';
+
+    document.querySelectorAll('[data-page]').forEach(function(tab) {
+      tab.parentElement.className = tab.getAttribute('data-page') === key ? 'active' : '';
+    });
+  }
+
+  function saveSettings() {
+    var current = document.getElementById('s-page-current').value;
+    pageContents[current] = document.getElementById('s-page-content').value;
+
+    var reviewersRaw = document.getElementById('s-reviewers').value.trim();
+    var reviewers = reviewersRaw ? reviewersRaw.split('\n').map(function(s) { return s.trim(); }).filter(Boolean) : [];
+
+    var settings = {};
+    settings.title = document.getElementById('s-title').value.trim();
+    settings.title_short = document.getElementById('s-title_short').value.trim();
+    settings.survey_year = document.getElementById('s-survey_year').value.trim();
+    settings.locale = document.getElementById('s-locale').value.trim();
+    settings.google_analytics_key = document.getElementById('s-google_analytics_key').value.trim();
+    settings.close_submissions = document.getElementById('s-close_submissions').checked ? 'TRUE' : 'FALSE';
+    settings.approve_first_submission = document.getElementById('s-approve_first_submission').checked ? 'TRUE' : 'FALSE';
+    settings.reviewers = reviewers;
+
+    settings.places = document.getElementById('s-places').value.trim();
+    settings.datasets = document.getElementById('s-datasets').value.trim();
+    settings.question_set_url = document.getElementById('s-question_set_url').value.trim();
+
+    settings.navbar_logo = document.getElementById('s-navbar_logo').value.trim();
+    settings.banner_text = document.getElementById('s-banner_text').value.trim();
+    settings.custom_css = document.getElementById('s-custom_css').value;
+    settings.custom_footer = document.getElementById('s-custom_footer').value;
+
+    pageKeys.forEach(function(key) {
+      settings[key] = pageContents[key] || '';
+    });
+
+    setStatus('Guardando...');
+    fetch('/admin/settings/save', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({settings: settings})
+    })
+    .then(function(res) { return res.json(); })
+    .then(function(data) {
+      if (data.status === 'ok') {
+        siteSettings = data.settings;
+        setStatus('<span class="text-success"><i class="fa fa-check"></i> Guardado</span>');
+      } else {
+        setStatus('<span class="text-danger">Error: ' + esc(data.message) + '</span>');
+      }
+    })
+    .catch(function(err) {
+      setStatus('<span class="text-danger">Error de red: ' + esc(err.message) + '</span>');
+    });
+  }
+
+  function toBool(val) {
+    if (typeof val === 'boolean') return val;
+    if (typeof val === 'string') return val.toUpperCase() === 'TRUE';
+    return false;
+  }
+
+  function setStatus(html) {
+    document.getElementById('save-status').innerHTML = html;
+    setTimeout(function() { document.getElementById('save-status').innerHTML = ''; }, 5000);
+  }
+
+  function esc(str) {
+    var div = document.createElement('div');
+    div.appendChild(document.createTextNode(str || ''));
+    return div.innerHTML;
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+{% endblock %}

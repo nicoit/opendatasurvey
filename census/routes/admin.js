@@ -23,6 +23,17 @@ var adminRoutes = function(coreMiddlewares) {
   router.get(utils.scoped('/questionset'), coreMixins, admin.questionsetEditor);
   router.post(utils.scoped('/questionset/save'), coreMixins, admin.questionsetSave);
 
+  router.get(utils.scoped('/questions'), coreMixins, admin.questionsEditor);
+  router.post(utils.scoped('/questions/save'), coreMixins, admin.questionsSave);
+  router.post(utils.scoped('/questions/delete'), coreMixins, admin.questionsDelete);
+
+  router.get(utils.scoped('/datasets'), coreMixins, admin.datasetsEditor);
+  router.post(utils.scoped('/datasets/save'), coreMixins, admin.datasetsSave);
+  router.post(utils.scoped('/datasets/delete'), coreMixins, admin.datasetsDelete);
+
+  router.get(utils.scoped('/settings'), coreMixins, admin.settingsEditor);
+  router.post(utils.scoped('/settings/save'), coreMixins, admin.settingsSave);
+
   return router;
 };
 

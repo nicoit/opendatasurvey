@@ -17,6 +17,10 @@ var systemRoutes = function(router) {
   router.post(utils.scoped('/load/questionsets'), coreMixins,
     system.loadAllQuestionSets);
 
+  router.get(utils.scoped('/registry'), coreMixins, system.registryEditor);
+  router.post(utils.scoped('/registry/save'), coreMixins, system.registrySave);
+  router.post(utils.scoped('/registry/delete'), coreMixins, system.registryDelete);
+
   return router;
 };
 

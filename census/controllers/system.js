@@ -123,11 +123,77 @@ var loadAllQuestionSets = function(req, res) {
   });
 };
 
+var registryEditor = function(req, res) {
+  req.app.get('models').Registry.findAll()
+    .then(results => {
+      const registryJson = results.map(r => ({id: r.id, settings: r.settings}));
+      res.render('system_registry.html', {
+        registry: registryJson,
+        site: res.locals.site,
+        currentUser: req.user
+      });
+    })
+    .catch(err => {
+      console.log(err.stack);
+      res.status(500).send({status: 'error', message: err.message});
+    });
+};
+
+var registrySave = function(req, res) {
+  const models = req.app.get('models');
+  const {entry, isNew, originalId} = req.body;
+
+  if (!entry || !entry.id) {
+    return res.status(400).json({status: 'error', message: 'Datos inválidos'});
+  }
+
+  if (isNew) {
+    models.Registry.create({id: entry.id, settings: entry.settings})
+      .then(r => res.json({status: 'ok', entry: {id: r.id, settings: r.settings}}))
+      .catch(err => {
+        console.log(err.stack);
+        res.status(500).json({status: 'error', message: err.message});
+      });
+  } else {
+    models.Registry.findByPk(originalId || entry.id)
+      .then(r => {
+        if (!r) return res.status(404).json({status: 'error', message: 'Registro no encontrado'});
+        return r.update({settings: entry.settings}).then(updated => {
+          res.json({status: 'ok', entry: {id: updated.id, settings: updated.settings}});
+        });
+      })
+      .catch(err => {
+        console.log(err.stack);
+        res.status(500).json({status: 'error', message: err.message});
+      });
+  }
+};
+
+var registryDelete = function(req, res) {
+  const models = req.app.get('models');
+  const {id} = req.body;
+
+  if (!id) return res.status(400).json({status: 'error', message: 'ID requerido'});
+
+  models.Registry.destroy({where: {id: id}})
+    .then(count => {
+      if (count === 0) return res.status(404).json({status: 'error', message: 'Registro no encontrado'});
+      res.json({status: 'ok'});
+    })
+    .catch(err => {
+      console.log(err.stack);
+      res.status(500).json({status: 'error', message: err.message});
+    });
+};
+
 module.exports = {
   admin: admin,
   loadRegistry: loadRegistry,
   loadAllConfigs: loadAllConfigs,
   loadAllPlaces: loadAllPlaces,
   loadAllDatasets: loadAllDatasets,
-  loadAllQuestionSets: loadAllQuestionSets
+  loadAllQuestionSets: loadAllQuestionSets,
+  registryEditor: registryEditor,
+  registrySave: registrySave,
+  registryDelete: registryDelete
 };
