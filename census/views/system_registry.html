@@ -1,0 +1,273 @@
+{% extends 'base.html' %}
+
+{% block title %}
+{{ gettext('Registry Editor') }}
+{% endblock %}
+
+{% block content %}
+<div class="container" id="registry-editor-app">
+  <h1>{{ gettext('Registry Editor') }}</h1>
+  <p class="text-muted">Administrá los sitios registrados en el sistema. Cada entrada define un subdominio con su configuración.</p>
+
+  <div class="row" style="margin-bottom:20px;">
+    <div class="col-md-12">
+      <button class="btn btn-success" id="btn-add"><i class="fa fa-plus"></i> Nuevo sitio</button>
+      <a href="/control" class="btn btn-default"><i class="fa fa-arrow-left"></i> Volver al panel</a>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-md-6">
+      <div class="panel panel-default">
+        <div class="panel-heading"><strong>Sitios registrados</strong> <span id="registry-count" class="badge"></span></div>
+        <div class="panel-body" style="padding:0;">
+          <table class="table table-hover table-condensed" style="margin:0;">
+            <thead>
+              <tr>
+                <th>ID (subdominio)</th>
+                <th>Admin email</th>
+                <th>Flags</th>
+                <th style="width:80px;"></th>
+              </tr>
+            </thead>
+            <tbody id="registry-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-6">
+      <div class="panel panel-info" id="edit-panel" style="display:none;">
+        <div class="panel-heading"><strong id="edit-panel-title">Editar sitio</strong></div>
+        <div class="panel-body">
+          <form id="edit-form">
+            <div class="form-group">
+              <label>ID <small class="text-muted">(subdominio — ej: "argentina" → argentina.census.test)</small></label>
+              <input type="text" class="form-control" id="edit-id" placeholder="mi-sitio">
+            </div>
+            <div class="form-group">
+              <label>Config URL <small class="text-muted">(Google Sheet del sitio con Key/Value)</small></label>
+              <input type="text" class="form-control" id="edit-configurl" placeholder="https://docs.google.com/spreadsheets/d/.../edit#gid=0">
+              <p class="help-block" style="font-size:11px;">URL de la hoja de configuración. Al hacer "Load Config" se lee y se crea el Site con sus settings.</p>
+            </div>
+            <div class="form-group">
+              <label>Admin emails <small class="text-muted">(separados por coma)</small></label>
+              <input type="text" class="form-control" id="edit-adminemail" placeholder="admin@org.com, otro@org.com">
+              <p class="help-block" style="font-size:11px;">Emails con acceso al panel de admin del sitio (/admin/).</p>
+            </div>
+            <div class="form-group">
+              <label>Flags <small class="text-muted">(features habilitadas, separadas por coma)</small></label>
+              <input type="text" class="form-control" id="edit-flags" placeholder="characteristics, comments">
+              <p class="help-block" style="font-size:11px;">
+                Flags disponibles:<br>
+                <code>characteristics</code> — habilita la pregunta de características del dataset<br>
+                <code>comments</code> — habilita comentarios en las entries
+              </p>
+            </div>
+            <hr>
+            <button type="button" class="btn btn-primary" id="btn-save"><i class="fa fa-check"></i> Guardar</button>
+            <button type="button" class="btn btn-default" id="btn-cancel">Cancelar</button>
+            <span id="save-status" style="margin-left:10px;"></span>
+          </form>
+        </div>
+      </div>
+
+      <div class="panel panel-default">
+        <div class="panel-heading"><strong><i class="fa fa-info-circle"></i> Referencia</strong></div>
+        <div class="panel-body" style="font-size:11px;">
+          <dl>
+            <dt>ID</dt><dd>Identificador único del sitio. Se usa como subdominio: <code>{id}.census.test</code>. No se puede cambiar después de creado.</dd>
+            <dt>Config URL</dt><dd>URL del Google Sheet con formato Key/Value (columnas "Key" y "Value"). Contiene: title, places URL, datasets URL, survey_year, etc. Se lee al hacer "Load Config".</dd>
+            <dt>Admin emails</dt><dd>Lista de emails que tienen permiso de administración sobre este sitio. Pueden acceder a <code>/admin/</code> y recargar datos.</dd>
+            <dt>Flags</dt><dd>Features opcionales. Se evalúan en el middleware y se pasan a las vistas como <code>flags.characteristics</code>, <code>flags.comments</code>.</dd>
+          </dl>
+          <hr>
+          <p><strong>Flujo de creación de un sitio nuevo:</strong></p>
+          <ol>
+            <li>Crear la entrada en el Registry (este formulario)</li>
+            <li>Preparar el Google Sheet con la config (Key/Value)</li>
+            <li>Desde el panel de System, hacer "Load Configs" para crear el Site</li>
+            <li>Desde el admin del sitio, cargar Places, Datasets y QuestionSets</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var registryData = {{ registry | dump | safe }};
+</script>
+
+<script>
+(function() {
+  var editingId = null;
+  var isNew = false;
+
+  function init() {
+    renderTable();
+    document.getElementById('btn-add').addEventListener('click', addEntry);
+    document.getElementById('btn-save').addEventListener('click', saveEntry);
+    document.getElementById('btn-cancel').addEventListener('click', cancelEdit);
+  }
+
+  function renderTable() {
+    var tbody = document.getElementById('registry-tbody');
+    document.getElementById('registry-count').textContent = registryData.length;
+    tbody.innerHTML = '';
+    registryData.forEach(function(r) {
+      var tr = document.createElement('tr');
+      if (r.id === editingId) tr.className = 'active';
+      var emails = r.settings.adminemail || '';
+      if (Array.isArray(emails)) emails = emails.join(', ');
+      tr.innerHTML =
+        '<td><code>' + esc(r.id) + '</code></td>' +
+        '<td><small>' + esc(emails).substring(0, 35) + '</small></td>' +
+        '<td><small>' + esc(r.settings.flags || '—') + '</small></td>' +
+        '<td>' +
+          '<button class="btn btn-default btn-xs btn-edit" data-id="' + esc(r.id) + '"><i class="fa fa-pencil"></i></button> ' +
+          '<button class="btn btn-danger btn-xs btn-del" data-id="' + esc(r.id) + '"><i class="fa fa-trash"></i></button>' +
+        '</td>';
+      tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll('.btn-edit').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        editEntry(this.getAttribute('data-id'));
+      });
+    });
+    tbody.querySelectorAll('.btn-del').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        deleteEntry(this.getAttribute('data-id'));
+      });
+    });
+  }
+
+  function addEntry() {
+    isNew = true;
+    editingId = null;
+    document.getElementById('edit-panel').style.display = 'block';
+    document.getElementById('edit-panel-title').textContent = 'Nuevo sitio';
+    document.getElementById('edit-id').value = '';
+    document.getElementById('edit-id').disabled = false;
+    document.getElementById('edit-configurl').value = '';
+    document.getElementById('edit-adminemail').value = '';
+    document.getElementById('edit-flags').value = '';
+  }
+
+  function editEntry(id) {
+    var r = registryData.find(function(x) { return x.id === id; });
+    if (!r) return;
+    isNew = false;
+    editingId = id;
+    document.getElementById('edit-panel').style.display = 'block';
+    document.getElementById('edit-panel-title').textContent = 'Editar: ' + id;
+    document.getElementById('edit-id').value = r.id;
+    document.getElementById('edit-id').disabled = true;
+    document.getElementById('edit-configurl').value = r.settings.configurl || '';
+    var emails = r.settings.adminemail || '';
+    if (Array.isArray(emails)) emails = emails.join(', ');
+    document.getElementById('edit-adminemail').value = emails;
+    document.getElementById('edit-flags').value = r.settings.flags || '';
+    renderTable();
+  }
+
+  function saveEntry() {
+    var id = document.getElementById('edit-id').value.trim().toLowerCase().replace(/\s+/g, '-');
+    if (!id) { alert('El ID es obligatorio'); return; }
+
+    var payload = {
+      id: id,
+      settings: {
+        configurl: document.getElementById('edit-configurl').value.trim(),
+        adminemail: document.getElementById('edit-adminemail').value.trim(),
+        flags: document.getElementById('edit-flags').value.trim()
+      }
+    };
+
+    setStatus('Guardando...');
+    fetch('/registry/save', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({entry: payload, isNew: isNew, originalId: editingId})
+    })
+    .then(function(res) { return res.json(); })
+    .then(function(data) {
+      if (data.status === 'ok') {
+        setStatus('<span class="text-success"><i class="fa fa-check"></i> Guardado</span>');
+        if (isNew) {
+          registryData.push(data.entry);
+        } else {
+          var idx = registryData.findIndex(function(x) { return x.id === editingId; });
+          if (idx >= 0) registryData[idx] = data.entry;
+        }
+        editingId = payload.id;
+        isNew = false;
+        document.getElementById('edit-id').disabled = true;
+        document.getElementById('edit-panel-title').textContent = 'Editar: ' + payload.id;
+        renderTable();
+      } else {
+        setStatus('<span class="text-danger">Error: ' + esc(data.message) + '</span>');
+      }
+    })
+    .catch(function(err) {
+      setStatus('<span class="text-danger">Error de red: ' + esc(err.message) + '</span>');
+    });
+  }
+
+  function deleteEntry(id) {
+    if (!confirm('¿Eliminar el sitio "' + id + '" del registry?\nEsto NO elimina los datos del sitio (Site, Entries, etc), solo lo desregistra.')) return;
+
+    fetch('/registry/delete', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id: id})
+    })
+    .then(function(res) { return res.json(); })
+    .then(function(data) {
+      if (data.status === 'ok') {
+        registryData = registryData.filter(function(x) { return x.id !== id; });
+        if (editingId === id) cancelEdit();
+        renderTable();
+      } else {
+        alert('Error: ' + data.message);
+      }
+    })
+    .catch(function(err) { alert('Error de red: ' + err.message); });
+  }
+
+  function cancelEdit() {
+    editingId = null;
+    isNew = false;
+    document.getElementById('edit-panel').style.display = 'none';
+    renderTable();
+  }
+
+  function setStatus(html) {
+    document.getElementById('save-status').innerHTML = html;
+    setTimeout(function() { document.getElementById('save-status').innerHTML = ''; }, 4000);
+  }
+
+  function esc(str) {
+    var div = document.createElement('div');
+    div.appendChild(document.createTextNode(str || ''));
+    return div.innerHTML;
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<style>
+#registry-tbody tr { cursor: pointer; }
+#registry-tbody tr.active { background: #d9edf7; }
+#registry-tbody tr:hover { background: #f5f5f5; }
+#registry-tbody tr.active:hover { background: #d9edf7; }
+</style>
+{% endblock %}

@@ -1,4 +1,5 @@
-- [OpenDataSurvey Modernization](project-opendatasurvey-modernization.md) — Full stack upgrade Node 7→22, live instance running, 67 core tests passing
+- [OpenDataSurvey Modernization](project-opendatasurvey-modernization.md) — Full stack upgrade Node 7→22, admin editors built, live instance on census.test:5555
+- [Admin Editors](project-admin-editors.md) — Web CRUD for datasets, questions, questionset schema, site settings, registry
 - [Test Commands Reference](reference-opendatasurvey-test-commands.md) — Docker DB, mocha, webpack, app start, seed commands for opendatasurvey
 - [Argentina Sheet Reference](reference-opendatasurvey-argentina-sheet.md) — Google Sheet ID, tab structure, data quirks for Argentina census site
 - [User Profile](user-ntellez-profile.md) — Developer doing legacy Node modernization and support engineering
